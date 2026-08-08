@@ -33,7 +33,7 @@ PHASE=${1:-all}
 case "$PHASE" in
     all|icon|mainmetrics|l10n) ;;
     *)
-        echo "未知测试阶段：$PHASE（可用：all / icon / mainmetrics / l10n）" >&2
+        echo "未知测试阶段：${PHASE}（可用：all / icon / mainmetrics / l10n）" >&2
         exit 2
         ;;
 esac
@@ -166,7 +166,7 @@ run_logged() {
     status=${PIPESTATUS[0]}
     set -e
     if [ "$status" -ne 0 ]; then
-        echo "$name 失败（exit $status），日志：$log" >&2
+        echo "$name 失败（exit ${status}），日志：$log" >&2
         return "$status"
     fi
     if [ -n "$(running_pids)" ]; then

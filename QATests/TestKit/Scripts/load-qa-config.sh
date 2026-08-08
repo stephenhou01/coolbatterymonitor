@@ -29,7 +29,7 @@ load_battery_monitor_qa_config() {
     fi
 
     if [ "$ROOT" != "$expected_root" ]; then
-        echo "项目路径不匹配：当前 $ROOT；QA 配置要求 $expected_root" >&2
+        echo "项目路径不匹配：当前 ${ROOT}；QA 配置要求 $expected_root" >&2
         return 1
     fi
     if [ -z "$team_id" ] || [ -z "$sign_identity" ]; then

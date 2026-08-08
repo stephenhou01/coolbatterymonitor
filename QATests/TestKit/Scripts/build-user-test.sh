@@ -87,7 +87,7 @@ SIGN_IDENTITY="$QA_SIGN_IDENTITY"
 case "$configuration" in
     Debug|Release) ;;
     *)
-        echo "不支持的构建类型：$configuration（仅支持 Debug / Release）" >&2
+        echo "不支持的构建类型：${configuration}（仅支持 Debug / Release）" >&2
         exit 2
         ;;
 esac
