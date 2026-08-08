@@ -1,8 +1,8 @@
 import Foundation
 import AppKit
 
-// InsightEngine / BatteryAgeEstimator / 硬件解析的边界测试。
-// 由 QATests/TestKit/Scripts/run-test-app.sh insight 编译运行，不依赖 Xcode 也不依赖界面截图。
+// 主指标、InsightEngine、BatteryAgeEstimator 和硬件解析的边界测试。
+// 由 QATests/TestKit/Scripts/run-test-app.sh mainmetrics 编译运行，不依赖 Xcode 也不依赖界面截图。
 
 var failures = 0
 func expect(_ cond: Bool, _ msg: String) {

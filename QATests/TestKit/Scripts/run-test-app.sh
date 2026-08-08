@@ -8,7 +8,7 @@
 # 用法：
 #   ./QATests/TestKit/Scripts/run-test-app.sh all
 #   ./QATests/TestKit/Scripts/run-test-app.sh icon
-#   ./QATests/TestKit/Scripts/run-test-app.sh insight
+#   ./QATests/TestKit/Scripts/run-test-app.sh mainmetrics
 #   ./QATests/TestKit/Scripts/run-test-app.sh l10n
 set -euo pipefail
 
@@ -22,7 +22,7 @@ LOGS="$BUILD/Logs"
 TEST_HOME="$BUILD/TestHome"
 OVERRIDE="$TEST_HOME/Library/Application Support/BatteryMonitor/Languages"
 ICON_MAIN="$TESTKIT/Sources/Icon/main.swift"
-INSIGHT_MAIN="$TESTKIT/Sources/Insight/main.swift"
+MAIN_METRICS_MAIN="$TESTKIT/Sources/MainMetrics/main.swift"
 L10N_MAIN="$TESTKIT/Sources/Localization/main.swift"
 BUNDLE_ID="com.stephen.BatteryMonitor.QAHost"
 TEAM_ID=""
@@ -31,9 +31,9 @@ TARGET_TRIPLE="$(uname -m)-apple-macos14"
 PHASE=${1:-all}
 
 case "$PHASE" in
-    all|icon|insight|l10n) ;;
+    all|icon|mainmetrics|l10n) ;;
     *)
-        echo "未知测试阶段：$PHASE（可用：all / icon / insight / l10n）" >&2
+        echo "未知测试阶段：$PHASE（可用：all / icon / mainmetrics / l10n）" >&2
         exit 2
         ;;
 esac
@@ -198,11 +198,11 @@ run_icon_phase() {
         "$ROOT/BatteryMonitor/Assets.xcassets/AppIcon.appiconset/icon_1024.png"
 }
 
-build_insight_phase() {
+build_main_metrics_phase() {
     local swift_sources=()
     local swift_source
 
-    prepare_fixed_app "insight"
+    prepare_fixed_app "mainmetrics"
     cp "$ROOT/Localization/Languages/"*.json "$APP/Contents/Resources/Languages/"
     cp "$ROOT/BatteryMonitor/Resources/SystemFieldCatalog.json" "$APP/Contents/Resources/"
 
@@ -211,18 +211,18 @@ build_insight_phase() {
     done < <(find "$ROOT/BatteryMonitor" -name "*.swift" ! -name "BatteryMonitorApp.swift" -print0)
     test "${#swift_sources[@]}" -gt 0
 
-    echo "▸ 编译 Insight 测试（固定 QA Host）"
+    echo "▸ 编译 MainMetrics 测试（固定 QA Host）"
     swiftc -O -target "$TARGET_TRIPLE" \
         -framework IOKit -framework AppKit -framework SwiftUI -framework Charts \
         -o "$EXECUTABLE" \
         "${swift_sources[@]}" \
-        "$INSIGHT_MAIN"
+        "$MAIN_METRICS_MAIN"
     sign_and_verify
 }
 
-run_insight_phase() {
-    build_insight_phase
-    run_logged "insight" "$EXECUTABLE"
+run_main_metrics_phase() {
+    build_main_metrics_phase
+    run_logged "mainmetrics" "$EXECUTABLE"
 }
 
 build_l10n_phase() {
@@ -283,11 +283,11 @@ run_l10n_phase() {
 
 case "$PHASE" in
     icon) run_icon_phase ;;
-    insight) run_insight_phase ;;
+    mainmetrics) run_main_metrics_phase ;;
     l10n) run_l10n_phase ;;
     all)
         run_icon_phase
-        run_insight_phase
+        run_main_metrics_phase
         run_l10n_phase
         ;;
 esac

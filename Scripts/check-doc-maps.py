@@ -22,7 +22,7 @@ REQUIRED_PATHS = (
     "QATests/TestKit/Scripts/load-qa-config.sh",
     "QATests/TestKit/Scripts/run-test-app.sh",
     "QATests/TestKit/Sources/Icon/main.swift",
-    "QATests/TestKit/Sources/Insight/main.swift",
+    "QATests/TestKit/Sources/MainMetrics/main.swift",
     "QATests/TestKit/Sources/Localization/main.swift",
     "Scripts/verify-release-app.sh",
 )

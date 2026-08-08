@@ -49,7 +49,7 @@ QATests/Personal/Config/QAConfig.local.plist
 ./QATests/TestKit/Scripts/run-test-app.sh all
 ```
 
-可把 `all` 换成 `icon`、`insight` 或 `l10n`。固定 App 为：
+可把 `all` 换成 `icon`、`mainmetrics` 或 `l10n`。固定 App 为：
 
 ```text
 QATests/Run/AutomationHost/BatteryMonitor-QAHost.app

@@ -142,7 +142,7 @@ rg -n 'TypeName|memberName' BatteryMonitor QATests/TestKit
 | 文件/目录 | 稳定职责 |
 |---|---|
 | `QATests/TestKit/Sources/Icon/main.swift` | AppIcon alpha/尺寸运行测试入口 |
-| `QATests/TestKit/Sources/Insight/main.swift` | 模型、服务、帮助内容和回归逻辑测试入口 |
+| `QATests/TestKit/Sources/MainMetrics/main.swift` | 主指标、模型、服务、帮助内容和回归逻辑测试入口 |
 | `QATests/TestKit/Sources/Localization/main.swift` | 十语言、覆盖包、格式符与 catalog 测试入口 |
 | `QATests/TestKit/Sources/Snapshots/MenuBarSnapshotHarness.swift` | 菜单栏视觉 fixture |
 | `QATests/TestKit/Sources/Snapshots/OverviewMetricSnapshotHarness.swift` | 总览指标视觉 fixture |

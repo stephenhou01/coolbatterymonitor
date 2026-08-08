@@ -298,7 +298,7 @@ echo "▸ 更新固定 UserTest App（开发签名，不启动）"
 "$TEST_SCRIPTS/build-user-test.sh" --source-app "$app" --configuration Release --no-launch
 
 echo "▸ 运行逻辑与本地化测试"
-"$TEST_SCRIPTS/run-test-app.sh" insight
+"$TEST_SCRIPTS/run-test-app.sh" mainmetrics
 "$TEST_SCRIPTS/run-test-app.sh" l10n
 
 echo
