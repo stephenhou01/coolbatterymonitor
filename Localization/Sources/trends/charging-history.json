@@ -1,10 +1,11 @@
 {
   "_meta": {
     "scope": "trends/charging-history",
-    "title": "趋势 / 充放电历史",
-    "description": "充放电会话、速率、时长和空状态。",
+    "title": "趋势 / 充电记录",
+    "description": "充电会话、时间范围、电量、容量、速率和空状态。",
     "consumers": [
-      "HistoryChartView"
+      "DashboardTrendsPage",
+      "ChargingHistoryDashboard"
     ]
   },
   "strings": {
@@ -103,6 +104,108 @@
       "fr": "%d min · %@",
       "it": "%d min · %@",
       "pt": "%d min · %@"
+    },
+    "hist.tab_realtime": {
+      "en": "Live Trends", "zh-Hans": "实时趋势", "zh-Hant": "即時趨勢", "ja": "リアルタイム傾向", "ko": "실시간 추세", "de": "Live-Trends", "es": "Tendencias en vivo", "fr": "Tendances en direct", "it": "Tendenze live", "pt": "Tendências ao vivo"
+    },
+    "hist.tab_history": {
+      "en": "Charge Records", "zh-Hans": "充电记录", "zh-Hant": "充電記錄", "ja": "充電記録", "ko": "충전 기록", "de": "Ladeprotokoll", "es": "Registros de carga", "fr": "Relevés de charge", "it": "Registri di carica", "pt": "Registros de carga"
+    },
+    "hist.overview_title": {
+      "en": "Battery Level History", "zh-Hans": "电量历史", "zh-Hant": "電量歷史", "ja": "バッテリー残量履歴", "ko": "배터리 잔량 기록", "de": "Batteriestandverlauf", "es": "Historial de nivel", "fr": "Historique du niveau", "it": "Cronologia livello", "pt": "Histórico do nível"
+    },
+    "hist.overview_subtitle": {
+      "en": "Closed time buckets; bolts mark measured charging", "zh-Hans": "使用已封闭时间桶，闪电表示实测充电", "zh-Hant": "使用已封閉時間桶，閃電表示實測充電", "ja": "確定済み時間枠。稲妻は実測充電を表示", "ko": "마감된 시간 구간이며 번개는 측정된 충전을 표시", "de": "Geschlossene Zeitfenster; Blitze markieren gemessenes Laden", "es": "Intervalos cerrados; el rayo indica carga medida", "fr": "Intervalles clos ; l’éclair indique une charge mesurée", "it": "Intervalli chiusi; il fulmine indica la carica misurata", "pt": "Intervalos fechados; o raio indica carga medida"
+    },
+    "hist.overview_a11y": {
+      "en": "Battery level history with charging periods", "zh-Hans": "包含充电时段的电量历史", "zh-Hant": "包含充電時段的電量歷史", "ja": "充電期間を含むバッテリー残量履歴", "ko": "충전 구간이 포함된 배터리 잔량 기록", "de": "Batteriestandverlauf mit Ladezeiten", "es": "Historial de nivel con periodos de carga", "fr": "Historique du niveau avec périodes de charge", "it": "Cronologia livello con periodi di carica", "pt": "Histórico do nível com períodos de carga"
+    },
+    "hist.collecting": {
+      "en": "Collecting charge data…", "zh-Hans": "正在采集充电数据…", "zh-Hant": "正在採集充電資料…", "ja": "充電データを収集中…", "ko": "충전 데이터 수집 중…", "de": "Ladedaten werden erfasst…", "es": "Recopilando datos de carga…", "fr": "Collecte des données de charge…", "it": "Raccolta dati di carica…", "pt": "Coletando dados de carga…"
+    },
+    "hist.recovered": {
+      "en": "Recovered", "zh-Hans": "恢复电量", "zh-Hant": "恢復電量", "ja": "回復量", "ko": "회복된 충전량", "de": "Geladen", "es": "Recuperado", "fr": "Récupéré", "it": "Recuperato", "pt": "Recuperado"
+    },
+    "hist.recovered_value": {
+      "en": "+%d%%", "zh-Hans": "+%d%%", "zh-Hant": "+%d%%", "ja": "+%d%%", "ko": "+%d%%", "de": "+%d%%", "es": "+%d%%", "fr": "+%d%%", "it": "+%d%%", "pt": "+%d%%"
+    },
+    "hist.capacity_value": {
+      "en": "+%d mAh", "zh-Hans": "+%d mAh", "zh-Hant": "+%d mAh", "ja": "+%d mAh", "ko": "+%d mAh", "de": "+%d mAh", "es": "+%d mAh", "fr": "+%d mAh", "it": "+%d mAh", "pt": "+%d mAh"
+    },
+    "hist.capacity_unavailable": {
+      "en": "—", "zh-Hans": "—", "zh-Hant": "—", "ja": "—", "ko": "—", "de": "—", "es": "—", "fr": "—", "it": "—", "pt": "—"
+    },
+    "hist.active_title": {
+      "en": "Charging Now", "zh-Hans": "正在充电", "zh-Hant": "正在充電", "ja": "充電中", "ko": "충전 중", "de": "Wird geladen", "es": "Cargando ahora", "fr": "Charge en cours", "it": "In carica", "pt": "Carregando agora"
+    },
+    "hist.active_since": {
+      "en": "Started at %@", "zh-Hans": "%@ 开始", "zh-Hant": "%@ 開始", "ja": "%@ に開始", "ko": "%@ 시작", "de": "Beginn um %@", "es": "Inicio a las %@", "fr": "Début à %@", "it": "Inizio alle %@", "pt": "Início às %@"
+    },
+    "hist.active_duration": {
+      "en": "Charge Time", "zh-Hans": "充电时长", "zh-Hant": "充電時長", "ja": "充電時間", "ko": "충전 시간", "de": "Ladezeit", "es": "Tiempo de carga", "fr": "Durée de charge", "it": "Tempo di carica", "pt": "Tempo de carga"
+    },
+    "hist.net_capacity": {
+      "en": "Net Capacity", "zh-Hans": "净充入容量", "zh-Hant": "淨充入容量", "ja": "正味容量", "ko": "순 충전 용량", "de": "Nettokapazität", "es": "Capacidad neta", "fr": "Capacité nette", "it": "Capacità netta", "pt": "Capacidade líquida"
+    },
+    "hist.current_speed": {
+      "en": "Current Speed", "zh-Hans": "当前速度", "zh-Hant": "目前速度", "ja": "現在の速度", "ko": "현재 속도", "de": "Aktuelle Rate", "es": "Velocidad actual", "fr": "Vitesse actuelle", "it": "Velocità attuale", "pt": "Velocidade atual"
+    },
+    "hist.current_speed_value": {
+      "en": "+%.1f%% / %d min · %@", "zh-Hans": "+%.1f%% / %d分钟 · %@", "zh-Hant": "+%.1f%% / %d分鐘 · %@", "ja": "+%.1f%% / %d分 · %@", "ko": "+%.1f%% / %d분 · %@", "de": "+%.1f%% / %d Min. · %@", "es": "+%.1f%% / %d min · %@", "fr": "+%.1f%% / %d min · %@", "it": "+%.1f%% / %d min · %@", "pt": "+%.1f%% / %d min · %@"
+    },
+    "hist.source_measured": {
+      "en": "measured", "zh-Hans": "实测", "zh-Hant": "實測", "ja": "実測", "ko": "실측", "de": "gemessen", "es": "medido", "fr": "mesuré", "it": "misurata", "pt": "medida"
+    },
+    "hist.source_derived": {
+      "en": "derived", "zh-Hans": "推导", "zh-Hant": "推導", "ja": "推定", "ko": "추정", "de": "abgeleitet", "es": "derivado", "fr": "dérivé", "it": "derivata", "pt": "derivada"
+    },
+    "hist.comparison_title": {
+      "en": "Session Comparison", "zh-Hans": "充电会话对比", "zh-Hant": "充電工作階段對比", "ja": "充電セッション比較", "ko": "충전 세션 비교", "de": "Sitzungsvergleich", "es": "Comparación de sesiones", "fr": "Comparaison des sessions", "it": "Confronto sessioni", "pt": "Comparação de sessões"
+    },
+    "hist.last_ten_sessions": {
+      "en": "Most recent 10 completed sessions", "zh-Hans": "最近 10 次已完成记录", "zh-Hant": "最近 10 次已完成記錄", "ja": "最近完了した10件", "ko": "최근 완료된 10개 기록", "de": "Die letzten 10 abgeschlossenen Sitzungen", "es": "Las 10 sesiones completadas más recientes", "fr": "Les 10 dernières sessions terminées", "it": "Le 10 sessioni completate più recenti", "pt": "As 10 sessões concluídas mais recentes"
+    },
+    "hist.comparison_a11y": {
+      "en": "Bar chart comparing recent charge sessions", "zh-Hans": "最近充电会话对比柱状图", "zh-Hant": "最近充電工作階段對比柱狀圖", "ja": "最近の充電セッション比較棒グラフ", "ko": "최근 충전 세션 비교 막대 차트", "de": "Balkendiagramm der letzten Ladesitzungen", "es": "Gráfico de barras de sesiones recientes", "fr": "Histogramme des sessions récentes", "it": "Grafico a barre delle sessioni recenti", "pt": "Gráfico de barras das sessões recentes"
+    },
+    "hist.metric_duration": {
+      "en": "Charge Time", "zh-Hans": "充电时长", "zh-Hant": "充電時長", "ja": "充電時間", "ko": "충전 시간", "de": "Ladezeit", "es": "Tiempo", "fr": "Durée", "it": "Durata", "pt": "Duração"
+    },
+    "hist.metric_capacity": {
+      "en": "Capacity Added", "zh-Hans": "充入容量", "zh-Hant": "充入容量", "ja": "充電容量", "ko": "충전 용량", "de": "Geladene Kapazität", "es": "Capacidad añadida", "fr": "Capacité ajoutée", "it": "Capacità aggiunta", "pt": "Capacidade adicionada"
+    },
+    "hist.records_title": {
+      "en": "Charge Records", "zh-Hans": "充电记录", "zh-Hant": "充電記錄", "ja": "充電記録", "ko": "충전 기록", "de": "Ladeprotokoll", "es": "Registros de carga", "fr": "Relevés de charge", "it": "Registri di carica", "pt": "Registros de carga"
+    },
+    "hist.record_count": {
+      "en": "%d records", "zh-Hans": "%d 条", "zh-Hant": "%d 筆", "ja": "%d件", "ko": "%d개", "de": "%d Einträge", "es": "%d registros", "fr": "%d relevés", "it": "%d record", "pt": "%d registros"
+    },
+    "hist.speed_5m": {
+      "en": "Per 5 min", "zh-Hans": "每 5 分钟", "zh-Hant": "每 5 分鐘", "ja": "5分あたり", "ko": "5분당", "de": "Pro 5 Min.", "es": "Por 5 min", "fr": "Par 5 min", "it": "Per 5 min", "pt": "Por 5 min"
+    },
+    "hist.speed_10m": {
+      "en": "Per 10 min", "zh-Hans": "每 10 分钟", "zh-Hant": "每 10 分鐘", "ja": "10分あたり", "ko": "10분당", "de": "Pro 10 Min.", "es": "Por 10 min", "fr": "Par 10 min", "it": "Per 10 min", "pt": "Por 10 min"
+    },
+    "hist.table_date": {
+      "en": "Date and Time", "zh-Hans": "日期与时间", "zh-Hant": "日期與時間", "ja": "日時", "ko": "날짜 및 시간", "de": "Datum und Uhrzeit", "es": "Fecha y hora", "fr": "Date et heure", "it": "Data e ora", "pt": "Data e hora"
+    },
+    "hist.table_range": {
+      "en": "Start → End", "zh-Hans": "起止电量", "zh-Hant": "起止電量", "ja": "開始 → 終了", "ko": "시작 → 종료", "de": "Start → Ende", "es": "Inicio → Fin", "fr": "Début → Fin", "it": "Inizio → Fine", "pt": "Início → Fim"
+    },
+    "hist.average_speed": {
+      "en": "Average Speed", "zh-Hans": "平均速度", "zh-Hant": "平均速度", "ja": "平均速度", "ko": "평균 속도", "de": "Durchschnittsrate", "es": "Velocidad media", "fr": "Vitesse moyenne", "it": "Velocità media", "pt": "Velocidade média"
+    },
+    "hist.average_speed_value": {
+      "en": "+%.1f%% / %d min", "zh-Hans": "+%.1f%% / %d分钟", "zh-Hant": "+%.1f%% / %d分鐘", "ja": "+%.1f%% / %d分", "ko": "+%.1f%% / %d분", "de": "+%.1f%% / %d Min.", "es": "+%.1f%% / %d min", "fr": "+%.1f%% / %d min", "it": "+%.1f%% / %d min", "pt": "+%.1f%% / %d min"
+    },
+    "hist.duration_value": {
+      "en": "%d min", "zh-Hans": "%d 分钟", "zh-Hant": "%d 分鐘", "ja": "%d分", "ko": "%d분", "de": "%d Min.", "es": "%d min", "fr": "%d min", "it": "%d min", "pt": "%d min"
+    },
+    "hist.range_value": {
+      "en": "%d%% → %d%%", "zh-Hans": "%d%% → %d%%", "zh-Hant": "%d%% → %d%%", "ja": "%d%% → %d%%", "ko": "%d%% → %d%%", "de": "%d%% → %d%%", "es": "%d%% → %d%%", "fr": "%d%% → %d%%", "it": "%d%% → %d%%", "pt": "%d%% → %d%%"
+    },
+    "hist.partial": {
+      "en": "Partial", "zh-Hans": "记录不完整", "zh-Hant": "記錄不完整", "ja": "一部のみ", "ko": "일부 기록", "de": "Unvollständig", "es": "Parcial", "fr": "Partiel", "it": "Parziale", "pt": "Parcial"
     }
   }
 }

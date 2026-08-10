@@ -36,6 +36,7 @@ python3 Localization/build-language-packs.py find KEY
 | 适配器输出功率 | `feature:power.adapter-output` |
 | 电池充电功率 | `feature:power.battery-charging` |
 | 充电速度 | `feature:charging.speed` |
+| 充电记录看板与会话状态机 | `feature:charging.history` |
 | 能量流向 | `feature:power.flow` |
 | 健康度口径 | `feature:capacity.health` |
 | 容量拆解 | `feature:capacity.breakdown` |
@@ -103,14 +104,16 @@ python3 Localization/build-language-packs.py find KEY
 
 | 区域 | 文案 key | 动态变量 | 渲染位置 | 数据来源 |
 |---|---|---|---|---|
-| 页头 | `shell.trends_subtitle` | `DashboardDestination.trends.title` | `Views/DashboardTrendsPage.swift:12-15` | `Views/DashboardShellView.swift:3-31` |
+| 页头 +「实时趋势 / 充电记录」页内分段 | `shell.trends_subtitle` `hist.tab_realtime` `hist.tab_history` | `DashboardDestination.trends.title` `selectedSection` | `Views/DashboardTrendsPage.swift#DashboardTrendsPage` | 分段选择只在当前页面生命周期内保留；侧边栏仍为五项 |
 | 实时监控图 + 十指标切换 + 10分钟/1小时/24小时时间窗 + hover 读数 | `rt.title` `rt.collecting` `rt.time` `p.live_10s` `p.trend_last_*` `p.trend_fitted` `rt.y_*` | `selectedMetric` `selectedRange` `historySource` `visiblePoints` `hoveredPoint` `metricValue` `chartColor` `yAxisLabel` | `Views/RealtimeMonitorView.swift` | `Services/BatteryService.swift`（`realtimeData` + `archivedRealtimeData`）→ `Models/BatteryData.swift` `Models/TelemetryHistoryArchive.swift` |
 | 图下方四个小统计卡（`StatMiniCard`） | `rt.power` `rt.voltage` `rt.amperage` `rt.temperature` `p.help_summary_power` `tip.voltage` `tip.amperage` `tip.temperature` | `currentPowerWatts` `voltage` `amperage` `temperatureCelsius` `tempColor` | `Views/RealtimeMonitorView.swift:233-264` | `Models/BatteryData.swift:53-55,60` |
 | 系统剩余时间记录图（`RuntimeHistorySummaryCard`） | `p.remaining_trend` `p.no_history` | `samples` `points` `hovered` `selectedDate` `fallbackMinutes` `minutesRemaining` | `Views/DashboardTrendsPage.swift:52-114` | `Services/BatteryService.swift:15`（`runtimeSamples`）→ `Models/RuntimeSample.swift:7-9`；fallback `Models/BatteryData.swift:52` |
 | 耗电应用列表（刷新 / 空态 / 加载态） | `proc.title` `proc.refresh` `proc.cpu_live` `proc.empty` `proc.loading` `proc.group_subtitle` `proc.group_count` | `processes` `hasSampled` `displayName` `cpuPercent` `memoryMB` `energyImpact` `processCount` `topChildName` | `Views/ProcessListView.swift:9-206` | `Services/ProcessMonitorService.swift:7`（`topProcesses`）→ `Models/ProcessInfo.swift:7-25` |
 | 进程行展开后的 CPU 迷你趋势图（`CPUSparkline`） | `proc.cpu_trend` `tip.cpu` `proc.peak` `proc.avg` `proc.collecting` `p.live_10s` | `history` `peak` `avg` `isExpanded` | `Views/ProcessListView.swift:211-292` | `Models/ProcessInfo.swift:13`（`cpuHistory`） |
-| 充放电历史卡 + 会话明细行 | `hist.title` `hist.refresh` `hist.analyzing` `hist.empty` `hist.empty_hint` `hist.rate_unit` `hist.duration` | `sessions` `isLoading` `session.date/startTime/endTime/startPercent/endPercent/ratePerHour/durationMinutes/note` | `Views/HistoryChartView.swift:9-83,136-207` | `Services/BatteryService.swift:9,16` → `Models/BatteryData.swift:143-152` |
-| 充电速率柱状图（`rateChart`） | `hist.rate_chart` `tip.charge_rate` | `maxRate` `animatedBars` `session.ratePerHour` `session.date` | `Views/HistoryChartView.swift:85-133` | `Models/BatteryData.swift:145,151` |
+| 充电记录三档摘要 + 电量柱图 | `hist.overview_title` `hist.overview_subtitle` `hist.recovered_value` `hist.capacity_value` `hist.capacity_unavailable` | `selectedRange` `ChargeHistoryRangeSummary` `ChargeHistoryBucket` | `Views/HistoryChartView.swift#ChargingHistoryDashboard` | 复用 `MetricHelpTrendRange` 的 10×1 分钟、20×3 分钟、40×36 分钟封闭桶；充电桶带 `bolt.fill` → `feature:charging.history` |
+| 正在充电实时卡 | `hist.active_title` `hist.active_since` `hist.active_duration` `hist.current_speed_value` `hist.source_measured` `hist.source_derived` | `activeChargingSession` `chargeSpeed` `ChargingSessionProgress` | `Views/HistoryChartView.swift#activeSessionCard` | 当前速度复用 `ChargeSpeedEstimate`；不写入完成列表 → `feature:charging.history` |
+| 最近十次会话比较柱图（时长 / 容量） | `hist.comparison_title` `hist.metric_duration` `hist.metric_capacity` `hist.comparison_a11y` | `chartMetric` `chartSessions` `selectedChartDate` `hoveredSession` | `Views/HistoryChartView.swift#sessionComparisonCard` | hover 联动明细行；每根有效柱带 `bolt.fill` → `feature:charging.history` |
+| 最近五十条充电明细 | `hist.records_title` `hist.table_date` `hist.table_range` `hist.average_speed` `hist.net_capacity` `hist.partial` | `sessions` `speedWindowMinutes` `ChargingSession` | `Views/HistoryChartView.swift#sessionListCard` | 倒序显示；5/10 分钟平均速度全局切换；缺容量显示破折号 → `feature:charging.history` |
 
 ### 实时监控图可选指标（`RealtimeMonitorView.MetricType`，`Views/RealtimeMonitorView.swift:12-34`）
 

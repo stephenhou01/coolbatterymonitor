@@ -7,6 +7,7 @@ import IOKit.ps
 class BatteryService: ObservableObject {
     @Published var batteryData = BatteryData()
     @Published var chargingHistory: [ChargingSession] = []
+    @Published private(set) var activeChargingSession: ChargingSessionProgress? = nil
     @Published var realtimeData: [RealtimeDataPoint] = []
     /// Three-minute permanent archive loaded only for the chart's trailing
     /// 24-hour window. Older daily files remain on disk and are never pruned.
@@ -58,9 +59,9 @@ class BatteryService: ObservableObject {
     private var lastRuntimeHistorySave: Date?
 
     // Self-recording charging history
-    private var currentSessionStart: Date? = nil
-    private var currentSessionStartPercent: Int = 0
-    private var wasCharging = false
+    private var chargingSessionTracker = ChargingSessionTracker()
+    private var lastActiveChargingSessionSave: Date?
+    private static let activeChargingSessionPersistenceInterval: TimeInterval = 60
 
     // History cache (sandboxed container)
     private let cacheDir: URL = {
@@ -74,6 +75,7 @@ class BatteryService: ObservableObject {
         return dir
     }()
     private var historyCacheURL: URL { cacheDir.appendingPathComponent("history_cache.json") }
+    private var activeChargingSessionURL: URL { cacheDir.appendingPathComponent("active_charging_session.json") }
     private var socHistoryURL: URL { cacheDir.appendingPathComponent("soc_history.json") }
     private var runtimeHistoryURL: URL { cacheDir.appendingPathComponent("runtime_history.json") }
     private var realtimeHistoryURL: URL { cacheDir.appendingPathComponent("realtime_history.json") }
@@ -125,6 +127,7 @@ class BatteryService: ObservableObject {
     func startMonitoring() {
         timer?.invalidate()
         loadCachedHistory()
+        loadActiveChargingSession()
         loadSOCHistory()
         loadRuntimeHistory()
         loadRealtimeHistory()
@@ -334,7 +337,8 @@ class BatteryService: ObservableObject {
         // Charge rate calculation
         calculateChargeRate(&data)
 
-        // Self-record charging sessions
+        // Self-record charging sessions from the same effective verdict used by
+        // the charging-power and speed surfaces.
         recordChargingSession(data)
 
         // Add real-time data point
@@ -504,6 +508,8 @@ class BatteryService: ObservableObject {
     }
 
     private func flushPersistentState() {
+        saveCachedHistory(chargingHistory)
+        saveActiveChargingSession(force: true)
         saveRuntimeHistoryIfNeeded(force: true)
         saveRealtimeHistoryIfNeeded(force: true)
         saveTelemetryArchiveIfNeeded(force: true)
@@ -767,66 +773,85 @@ class BatteryService: ObservableObject {
     // MARK: - Self-Recording Charging History
 
     private func recordChargingSession(_ data: BatteryData) {
-        let now = Date()
+        let snapshot = DashboardMetricSnapshot(data: data, realtimeData: realtimeData)
+        let rawCapacity = data.hardwareDetail.presentRawFields.contains("AppleRawCurrentCapacity")
+            ? data.hardwareDetail.appleRawCurrentCapacity
+            : nil
+        let observation = ChargingObservation(
+            timestamp: data.lastUpdated,
+            isOnAC: data.isOnAC,
+            isEffectivelyCharging: snapshot.isEffectivelyCharging,
+            percent: data.percent,
+            rawCapacityMah: rawCapacity
+        )
 
-        if data.isCharging && !wasCharging {
-            // Charging just started
-            currentSessionStart = now
-            currentSessionStartPercent = data.percent
-        } else if !data.isCharging && wasCharging {
-            // Charging just ended — record the session
-            if let start = currentSessionStart {
-                let duration = now.timeIntervalSince(start)
-                let durationMinutes = Int(duration / 60.0)
-                if durationMinutes >= 2 && data.percent > currentSessionStartPercent {
-                    let pctChange = data.percent - currentSessionStartPercent
-                    let ratePerHour = Double(pctChange) / (duration / 3600.0)
-
-                    let formatter = DateFormatter()
-                    formatter.dateFormat = "yyyy-MM-dd"
-                    let dateStr = formatter.string(from: start)
-                    formatter.dateFormat = "HH:mm:ss"
-                    let startStr = formatter.string(from: start)
-                    let endStr = formatter.string(from: now)
-
-                    let note = UsageLevel.from(ratePerHour: ratePerHour)
-
-                    let session = ChargingSession(
-                        date: dateStr,
-                        startTime: startStr,
-                        endTime: endStr,
-                        startPercent: currentSessionStartPercent,
-                        endPercent: data.percent,
-                        durationMinutes: durationMinutes,
-                        ratePerHour: ratePerHour,
-                        note: note
-                    )
-
-                    chargingHistory.insert(session, at: 0)
-                    // Keep last 50 sessions
-                    if chargingHistory.count > 50 {
-                        chargingHistory = Array(chargingHistory.prefix(50))
-                    }
-                    saveCachedHistory(chargingHistory)
-                }
-            }
-            currentSessionStart = nil
+        let previouslyHadSession = chargingSessionTracker.hasSession
+        let completed = chargingSessionTracker.record(observation)
+        if let completed {
+            chargingHistory.insert(completed, at: 0)
+            chargingHistory = Array(chargingHistory
+                .sorted { $0.startAt > $1.startAt }
+                .prefix(50))
+            saveCachedHistory(chargingHistory)
         }
-
-        wasCharging = data.isCharging
+        activeChargingSession = chargingSessionTracker.progress
+        saveActiveChargingSession(
+            force: completed != nil || previouslyHadSession != chargingSessionTracker.hasSession,
+            now: observation.timestamp
+        )
     }
 
     // MARK: - Cache
 
     private func loadCachedHistory() {
-        guard let data = try? Data(contentsOf: historyCacheURL),
-              let sessions = try? JSONDecoder().decode([ChargingSession].self, from: data) else { return }
-        self.chargingHistory = sessions
+        guard let data = try? Data(contentsOf: historyCacheURL) else { return }
+        do {
+            let sessions = try JSONDecoder().decode([ChargingSession].self, from: data)
+            self.chargingHistory = Array(sessions
+                .sorted { $0.startAt > $1.startAt }
+                .prefix(50))
+        } catch {
+            NSLog("BatteryMonitor: failed to decode charge history: %@", error.localizedDescription)
+            return
+        }
         self.lastHistoryUpdate = try? FileManager.default.attributesOfItem(atPath: historyCacheURL.path)[.modificationDate] as? Date
     }
 
     private func saveCachedHistory(_ sessions: [ChargingSession]) {
-        guard let data = try? JSONEncoder().encode(sessions) else { return }
-        try? data.write(to: historyCacheURL, options: .atomic)
+        do {
+            let data = try JSONEncoder().encode(Array(sessions.prefix(50)))
+            try data.write(to: historyCacheURL, options: .atomic)
+            lastHistoryUpdate = Date()
+        } catch {
+            NSLog("BatteryMonitor: failed to persist charge history: %@", error.localizedDescription)
+        }
+    }
+
+    private func loadActiveChargingSession() {
+        guard let data = try? Data(contentsOf: activeChargingSessionURL) else { return }
+        do {
+            chargingSessionTracker = try JSONDecoder().decode(ChargingSessionTracker.self, from: data)
+            activeChargingSession = chargingSessionTracker.progress
+            lastActiveChargingSessionSave = try? FileManager.default
+                .attributesOfItem(atPath: activeChargingSessionURL.path)[.modificationDate] as? Date
+        } catch {
+            NSLog("BatteryMonitor: failed to decode active charge session: %@", error.localizedDescription)
+        }
+    }
+
+    private func saveActiveChargingSession(force: Bool = false, now: Date = Date()) {
+        guard force || chargingSessionTracker.hasSession else { return }
+        if !force, let lastActiveChargingSessionSave,
+           now.timeIntervalSince(lastActiveChargingSessionSave)
+            < Self.activeChargingSessionPersistenceInterval {
+            return
+        }
+        do {
+            let data = try JSONEncoder().encode(chargingSessionTracker)
+            try data.write(to: activeChargingSessionURL, options: .atomic)
+            lastActiveChargingSessionSave = now
+        } catch {
+            NSLog("BatteryMonitor: failed to persist active charge session: %@", error.localizedDescription)
+        }
     }
 }

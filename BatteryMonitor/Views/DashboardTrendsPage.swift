@@ -5,6 +5,20 @@ struct DashboardTrendsPage: View {
     @EnvironmentObject private var batteryService: BatteryService
     @EnvironmentObject private var processService: ProcessMonitorService
     @Binding var selectedHelp: MetricHelpContent?
+    @State private var selectedSection: TrendsSection = .realtime
+
+    private enum TrendsSection: String, CaseIterable, Identifiable {
+        case realtime
+        case chargingHistory
+
+        var id: String { rawValue }
+        var title: String {
+            switch self {
+            case .realtime: return L("hist.tab_realtime")
+            case .chargingHistory: return L("hist.tab_history")
+            }
+        }
+    }
 
     var body: some View {
         ScrollView {
@@ -13,17 +27,37 @@ struct DashboardTrendsPage: View {
                     title: DashboardDestination.trends.title,
                     subtitle: dashboardText("shell.trends_subtitle")
                 )
-                RealtimeMonitorView(dataPoints: batteryService.realtimeData,
-                                    archivedDataPoints: batteryService.archivedRealtimeData,
-                                    batteryData: batteryService.batteryData)
-                RuntimeHistorySummaryCard(samples: batteryService.runtimeSamples,
-                                          fallbackMinutes: batteryService.batteryData.timeRemainingMinutes)
-                ProcessListView(processes: processService.topProcesses,
-                                hasSampled: processService.hasSampled,
-                                onRefresh: processService.fetchProcesses)
-                HistoryChartView(sessions: batteryService.chargingHistory,
-                                 isLoading: batteryService.isLoadingHistory,
-                                 onRefresh: batteryService.refreshHistory)
+
+                Picker("", selection: $selectedSection) {
+                    ForEach(TrendsSection.allCases) { section in
+                        Text(section.title).tag(section)
+                    }
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .frame(maxWidth: 430)
+                .frame(maxWidth: .infinity, alignment: .leading)
+
+                if selectedSection == .realtime {
+                    RealtimeMonitorView(dataPoints: batteryService.realtimeData,
+                                        archivedDataPoints: batteryService.archivedRealtimeData,
+                                        batteryData: batteryService.batteryData)
+                    RuntimeHistorySummaryCard(samples: batteryService.runtimeSamples,
+                                              fallbackMinutes: batteryService.batteryData.timeRemainingMinutes)
+                    ProcessListView(processes: processService.topProcesses,
+                                    hasSampled: processService.hasSampled,
+                                    onRefresh: processService.fetchProcesses)
+                } else {
+                    ChargingHistoryDashboard(
+                        sessions: batteryService.chargingHistory,
+                        activeSession: batteryService.activeChargingSession,
+                        chargeSpeed: batteryService.chargeSpeed,
+                        dataPoints: batteryService.realtimeData,
+                        archivedDataPoints: batteryService.archivedRealtimeData,
+                        isLoading: batteryService.isLoadingHistory,
+                        onRefresh: batteryService.refreshHistory
+                    )
+                }
             }
             .frame(maxWidth: 1060)
             .padding(28)
@@ -31,7 +65,10 @@ struct DashboardTrendsPage: View {
         }
         .background(AppTheme.background)
         .onAppear {
-            processService.setHighFrequencyConsumer(.trendsPage, visible: true)
+            processService.setHighFrequencyConsumer(.trendsPage, visible: selectedSection == .realtime)
+        }
+        .onChange(of: selectedSection) { _, section in
+            processService.setHighFrequencyConsumer(.trendsPage, visible: section == .realtime)
         }
         .onDisappear {
             processService.setHighFrequencyConsumer(.trendsPage, visible: false)

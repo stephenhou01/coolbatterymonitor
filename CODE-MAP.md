@@ -27,7 +27,7 @@ rg -n 'TypeName|memberName' BatteryMonitor QATests/TestKit
 
 | 文件 | 稳定职责 |
 |---|---|
-| `BatteryMonitor/Models/BatteryData.swift` | `BatteryData` 主快照、`ChargingSession`、10 秒 `RealtimeDataPoint`（含接电状态、额定功率与适配器描述）、状态枚举 |
+| `BatteryMonitor/Models/BatteryData.swift` | `BatteryData` 主快照、兼容旧缓存的 `ChargingSession`、可持久化的 `ChargingSessionTracker` / 当前进度、10 秒 `RealtimeDataPoint`（含接电状态、额定功率与适配器描述）、状态枚举 |
 | `BatteryMonitor/Models/BatteryHardwareDetail.swift` | IOKit 原始字段解析结果、`presentRawFields`、系统/裸健康度与硬件派生 |
 | `BatteryMonitor/Models/BatteryModelSpecification.swift` | 机型到设计能量、公开续航基准的查表 |
 | `BatteryMonitor/Models/ChargeSpeedEstimate.swift` | 充电速度：实测窗口优先、功率推算兜底、剩余空间与充满时间钳位 |
@@ -50,7 +50,7 @@ rg -n 'TypeName|memberName' BatteryMonitor QATests/TestKit
 | 文件 | 稳定职责 |
 |---|---|
 | `BatteryMonitor/Services/AppearanceSettings.swift` | 浅色/深色选择；旧 `system` 偏好迁移 |
-| `BatteryMonitor/Services/BatteryService.swift` | 主轮询、实时环形缓冲、充电速度、容量放电速度状态/趋势、会话、续航/遥测历史与洞察调度 |
+| `BatteryMonitor/Services/BatteryService.swift` | 主轮询、实时环形缓冲、充电速度、容量放电速度状态/趋势、充电会话状态与原子持久化、续航/遥测历史与洞察调度 |
 | `BatteryMonitor/Services/BatteryService+Hardware.swift` | IOKit、IOPowerSources、AppleSmartBattery 实际读取与字段解码 |
 | `BatteryMonitor/Services/InsightEngine.swift` | 健康、习惯、配件与功耗的消费者洞察和评分 |
 | `BatteryMonitor/Services/Localization.swift` | `L()`、`LNum()`、`L10n`、内置包与外部逐 key 覆盖 |
@@ -82,7 +82,7 @@ rg -n 'TypeName|memberName' BatteryMonitor QATests/TestKit
 | `BatteryMonitor/Views/DashboardOverviewPage.swift` | 电量、三套续航、能量流、电池状态、固定 3×3 九指标和状态横幅 |
 | `BatteryMonitor/Views/DashboardTechnicalPage.swift` | 技术参数页外壳 |
 | `BatteryMonitor/Views/FinalDashboardView.swift` | 技术参数页九个 section 的装配与共用卡片样式 |
-| `BatteryMonitor/Views/DashboardTrendsPage.swift` | 实时趋势、续航历史、进程排行和充放电历史 |
+| `BatteryMonitor/Views/DashboardTrendsPage.swift` | 「实时趋势 / 充电记录」页内分段；前者承载实时趋势、续航历史和进程排行，后者装配充电记录看板 |
 | `BatteryMonitor/Views/DashboardDiagnosticsPage.swift` | 四类洞察与系统异常汇总 |
 | `BatteryMonitor/Views/DashboardSettingsPage.swift` | 外观、语言、刷新、隐私与菜单栏配置 |
 
@@ -124,7 +124,7 @@ rg -n 'TypeName|memberName' BatteryMonitor QATests/TestKit
 |---|---|
 | `BatteryMonitor/Views/RealtimeMonitorView.swift` | 十指标实时图、三档时间窗、hover 和统计卡 |
 | `BatteryMonitor/Views/ProcessListView.swift` | 应用聚合列表、CPU 小趋势与刷新 |
-| `BatteryMonitor/Views/HistoryChartView.swift` | 充放电会话柱图和明细 |
+| `BatteryMonitor/Views/HistoryChartView.swift` | 充电记录三档摘要/电量桶、实时会话卡、时长或容量比较柱图、五十条明细与遥测派生 |
 | `BatteryMonitor/Views/InsightCards.swift` | 健康、习惯、配件、功耗四类卡片 |
 | `BatteryMonitor/Views/MetricSparkline.swift` | 无坐标轴迷你趋势线及每指标可配最小量程 |
 | `BatteryMonitor/Views/BatteryGaugeView.swift` | **无生产引用**的旧圆形表盘；修改前先确认 |

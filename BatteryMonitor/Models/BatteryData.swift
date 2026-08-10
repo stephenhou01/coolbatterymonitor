@@ -144,52 +144,394 @@ struct BatteryData: Equatable {
     var averageTelemetryPower: Double? { averageTelemetryPowerWatts }
 }
 
+enum ChargingSessionCoverage: String, Codable, Equatable {
+    case complete
+    case partial
+}
+
+enum ChargingSessionEndReason: String, Codable, Equatable {
+    case stopped
+    case disconnected
+    case observationGap
+    case legacy
+}
+
+/// One measured interval during which charge was actually entering the pack.
+/// Pauses shorter than the recorder's merge window stay inside one logical
+/// session, but `activeDurationSeconds` excludes those paused seconds.
 struct ChargingSession: Identifiable, Equatable, Codable {
-    var id: String { "\(date)_\(startTime)" }
-    let date: String
-    let startTime: String
-    let endTime: String
+    let startAt: Date
+    let endAt: Date
     let startPercent: Int
     let endPercent: Int
-    let durationMinutes: Int
-    let ratePerHour: Double
+    let activeDurationSeconds: TimeInterval
+    let startCapacityMah: Int?
+    let endCapacityMah: Int?
+    let capacityGainMah: Int?
+    let coverage: ChargingSessionCoverage
+    let endReason: ChargingSessionEndReason
     let note: UsageLevel
 
-    init(date: String, startTime: String, endTime: String = "", startPercent: Int, endPercent: Int, durationMinutes: Int, ratePerHour: Double, note: UsageLevel = .moderate) {
-        self.date = date
-        self.startTime = startTime
-        self.endTime = endTime
-        self.startPercent = startPercent
-        self.endPercent = endPercent
-        self.durationMinutes = durationMinutes
-        self.ratePerHour = ratePerHour
-        self.note = note
+    var id: String { Self.identifierFormatter.string(from: startAt) }
+    var recoveredPercent: Int { max(0, endPercent - startPercent) }
+    var durationMinutes: Int { max(0, Int((activeDurationSeconds / 60).rounded())) }
+    var ratePerHour: Double {
+        guard activeDurationSeconds > 0 else { return 0 }
+        return Double(recoveredPercent) / (activeDurationSeconds / 3600)
+    }
+    var date: String { Self.dayFormatter.string(from: startAt) }
+    var startTime: String { Self.timeFormatter.string(from: startAt) }
+    var endTime: String { Self.timeFormatter.string(from: endAt) }
+
+    func averageGainPercent(overMinutes minutes: Double) -> Double {
+        guard minutes > 0, activeDurationSeconds > 0 else { return 0 }
+        return Double(recoveredPercent) / (activeDurationSeconds / 60) * minutes
     }
 
-    // Backward-compatible decoding: old cache has String for note
+    init(
+        startAt: Date,
+        endAt: Date,
+        startPercent: Int,
+        endPercent: Int,
+        activeDurationSeconds: TimeInterval,
+        startCapacityMah: Int?,
+        endCapacityMah: Int?,
+        capacityGainMah: Int? = nil,
+        coverage: ChargingSessionCoverage = .complete,
+        endReason: ChargingSessionEndReason = .stopped,
+        note: UsageLevel? = nil
+    ) {
+        self.startAt = startAt
+        self.endAt = max(endAt, startAt)
+        self.startPercent = startPercent
+        self.endPercent = endPercent
+        self.activeDurationSeconds = max(0, activeDurationSeconds)
+        self.startCapacityMah = startCapacityMah
+        self.endCapacityMah = endCapacityMah
+        if let capacityGainMah {
+            self.capacityGainMah = max(0, capacityGainMah)
+        } else if let startCapacityMah, let endCapacityMah, endCapacityMah >= startCapacityMah {
+            self.capacityGainMah = endCapacityMah - startCapacityMah
+        } else {
+            self.capacityGainMah = nil
+        }
+        self.coverage = coverage
+        self.endReason = endReason
+        let calculatedRate = self.activeDurationSeconds > 0
+            ? Double(max(0, endPercent - startPercent)) / (self.activeDurationSeconds / 3600)
+            : 0
+        self.note = note ?? UsageLevel.from(ratePerHour: calculatedRate)
+    }
+
+    /// Source-compatible initializer for fixtures and callers that still use
+    /// the old human-readable cache shape.
+    init(
+        date: String,
+        startTime: String,
+        endTime: String = "",
+        startPercent: Int,
+        endPercent: Int,
+        durationMinutes: Int,
+        ratePerHour: Double,
+        note: UsageLevel = .moderate
+    ) {
+        let start = Self.legacyDate(date: date, time: startTime) ?? .distantPast
+        var end = Self.legacyDate(date: date, time: endTime)
+            ?? start.addingTimeInterval(TimeInterval(max(0, durationMinutes) * 60))
+        if end < start { end = Calendar.current.date(byAdding: .day, value: 1, to: end) ?? start }
+        self.init(
+            startAt: start,
+            endAt: end,
+            startPercent: startPercent,
+            endPercent: endPercent,
+            activeDurationSeconds: TimeInterval(max(0, durationMinutes) * 60),
+            startCapacityMah: nil,
+            endCapacityMah: nil,
+            coverage: .complete,
+            endReason: .legacy,
+            note: note
+        )
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case startAt, endAt, startPercent, endPercent, activeDurationSeconds
+        case startCapacityMah, endCapacityMah, capacityGainMah, coverage, endReason, note
+        // Legacy cache keys retained on encode so the file remains inspectable.
+        case date, startTime, endTime, durationMinutes, ratePerHour
+    }
+
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
-        date = try container.decode(String.self, forKey: .date)
-        startTime = try container.decode(String.self, forKey: .startTime)
-        endTime = try container.decodeIfPresent(String.self, forKey: .endTime) ?? ""
-        startPercent = try container.decode(Int.self, forKey: .startPercent)
-        endPercent = try container.decode(Int.self, forKey: .endPercent)
-        durationMinutes = try container.decode(Int.self, forKey: .durationMinutes)
-        ratePerHour = try container.decode(Double.self, forKey: .ratePerHour)
-        // Try enum first, fall back to mapping old Chinese strings
+        let decodedStartPercent = try container.decode(Int.self, forKey: .startPercent)
+        let decodedEndPercent = try container.decode(Int.self, forKey: .endPercent)
+        let decodedStart: Date
+        let decodedEnd: Date
+        let decodedDuration: TimeInterval
+
+        if let start = try container.decodeIfPresent(Date.self, forKey: .startAt) {
+            decodedStart = start
+            decodedEnd = try container.decodeIfPresent(Date.self, forKey: .endAt) ?? start
+            decodedDuration = try container.decodeIfPresent(TimeInterval.self, forKey: .activeDurationSeconds)
+                ?? max(0, decodedEnd.timeIntervalSince(start))
+        } else {
+            let day = try container.decode(String.self, forKey: .date)
+            let startText = try container.decode(String.self, forKey: .startTime)
+            let endText = try container.decodeIfPresent(String.self, forKey: .endTime) ?? ""
+            let minutes = try container.decodeIfPresent(Int.self, forKey: .durationMinutes) ?? 0
+            decodedStart = Self.legacyDate(date: day, time: startText) ?? .distantPast
+            var legacyEnd = Self.legacyDate(date: day, time: endText)
+                ?? decodedStart.addingTimeInterval(TimeInterval(max(0, minutes) * 60))
+            if legacyEnd < decodedStart {
+                legacyEnd = Calendar.current.date(byAdding: .day, value: 1, to: legacyEnd) ?? decodedStart
+            }
+            decodedEnd = legacyEnd
+            decodedDuration = TimeInterval(max(0, minutes) * 60)
+        }
+
+        let legacyRate = try container.decodeIfPresent(Double.self, forKey: .ratePerHour) ?? 0
+        let decodedNote: UsageLevel
         if let level = try? container.decode(UsageLevel.self, forKey: .note) {
-            note = level
-        } else if let str = try? container.decode(String.self, forKey: .note) {
-            switch str {
-            case "重度使用", "heavy": note = .heavy
-            case "中度使用", "moderate": note = .moderate
-            case "轻度使用", "light": note = .light
-            case "息屏/空闲", "idle": note = .idle
-            default: note = UsageLevel.from(ratePerHour: ratePerHour)
+            decodedNote = level
+        } else if let string = try? container.decode(String.self, forKey: .note) {
+            switch string {
+            case "重度使用", "heavy": decodedNote = .heavy
+            case "中度使用", "moderate": decodedNote = .moderate
+            case "轻度使用", "light": decodedNote = .light
+            case "息屏/空闲", "idle": decodedNote = .idle
+            default: decodedNote = UsageLevel.from(ratePerHour: legacyRate)
             }
         } else {
-            note = UsageLevel.from(ratePerHour: ratePerHour)
+            decodedNote = UsageLevel.from(ratePerHour: legacyRate)
         }
+
+        self.init(
+            startAt: decodedStart,
+            endAt: decodedEnd,
+            startPercent: decodedStartPercent,
+            endPercent: decodedEndPercent,
+            activeDurationSeconds: decodedDuration,
+            startCapacityMah: try container.decodeIfPresent(Int.self, forKey: .startCapacityMah),
+            endCapacityMah: try container.decodeIfPresent(Int.self, forKey: .endCapacityMah),
+            capacityGainMah: try container.decodeIfPresent(Int.self, forKey: .capacityGainMah),
+            coverage: try container.decodeIfPresent(ChargingSessionCoverage.self, forKey: .coverage) ?? .complete,
+            endReason: try container.decodeIfPresent(ChargingSessionEndReason.self, forKey: .endReason) ?? .legacy,
+            note: decodedNote
+        )
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(startAt, forKey: .startAt)
+        try container.encode(endAt, forKey: .endAt)
+        try container.encode(startPercent, forKey: .startPercent)
+        try container.encode(endPercent, forKey: .endPercent)
+        try container.encode(activeDurationSeconds, forKey: .activeDurationSeconds)
+        try container.encodeIfPresent(startCapacityMah, forKey: .startCapacityMah)
+        try container.encodeIfPresent(endCapacityMah, forKey: .endCapacityMah)
+        try container.encodeIfPresent(capacityGainMah, forKey: .capacityGainMah)
+        try container.encode(coverage, forKey: .coverage)
+        try container.encode(endReason, forKey: .endReason)
+        try container.encode(note, forKey: .note)
+        try container.encode(date, forKey: .date)
+        try container.encode(startTime, forKey: .startTime)
+        try container.encode(endTime, forKey: .endTime)
+        try container.encode(durationMinutes, forKey: .durationMinutes)
+        try container.encode(ratePerHour, forKey: .ratePerHour)
+    }
+
+    private static func legacyDate(date: String, time: String) -> Date? {
+        guard !date.isEmpty, !time.isEmpty else { return nil }
+        return legacyFormatter.date(from: "\(date) \(time)")
+    }
+
+    private static let legacyFormatter: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.dateFormat = "yyyy-MM-dd HH:mm:ss"
+        return formatter
+    }()
+    private static let dayFormatter: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.dateFormat = "yyyy-MM-dd"
+        return formatter
+    }()
+    private static let timeFormatter: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.dateFormat = "HH:mm:ss"
+        return formatter
+    }()
+    private static let identifierFormatter: ISO8601DateFormatter = {
+        let formatter = ISO8601DateFormatter()
+        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        return formatter
+    }()
+}
+
+struct ChargingSessionProgress: Equatable {
+    let startAt: Date
+    let currentAt: Date
+    let startPercent: Int
+    let currentPercent: Int
+    let activeDurationSeconds: TimeInterval
+    let startCapacityMah: Int?
+    let currentCapacityMah: Int?
+
+    var recoveredPercent: Int { max(0, currentPercent - startPercent) }
+    var capacityGainMah: Int? {
+        guard let startCapacityMah, let currentCapacityMah,
+              currentCapacityMah >= startCapacityMah else { return nil }
+        return currentCapacityMah - startCapacityMah
+    }
+}
+
+struct ChargingObservation: Equatable {
+    let timestamp: Date
+    let isOnAC: Bool
+    let isEffectivelyCharging: Bool
+    let percent: Int
+    let rawCapacityMah: Int?
+}
+
+/// Pure state machine owned by BatteryService. Keeping transitions here makes
+/// pause merging, gap handling and cache restoration independently testable.
+struct ChargingSessionTracker: Codable, Equatable {
+    static let pauseMergeSeconds: TimeInterval = 3 * 60
+    static let minimumSessionSeconds: TimeInterval = 2 * 60
+
+    private(set) var startAt: Date?
+    private(set) var lastObservationAt: Date?
+    private(set) var lastActiveAt: Date?
+    private(set) var startPercent = 0
+    private(set) var latestPercent = 0
+    private(set) var startCapacityMah: Int?
+    private(set) var latestCapacityMah: Int?
+    private(set) var activeDurationSeconds: TimeInterval = 0
+    private(set) var wasActivelyCharging = false
+    private(set) var pauseStartedAt: Date?
+
+    var hasSession: Bool { startAt != nil }
+
+    var progress: ChargingSessionProgress? {
+        guard wasActivelyCharging, let startAt, let currentAt = lastActiveAt else { return nil }
+        return ChargingSessionProgress(
+            startAt: startAt,
+            currentAt: currentAt,
+            startPercent: startPercent,
+            currentPercent: latestPercent,
+            activeDurationSeconds: activeDurationSeconds,
+            startCapacityMah: startCapacityMah,
+            currentCapacityMah: latestCapacityMah
+        )
+    }
+
+    mutating func record(_ observation: ChargingObservation) -> ChargingSession? {
+        guard hasSession else {
+            if observation.isEffectivelyCharging { begin(with: observation) }
+            return nil
+        }
+
+        let gap = observation.timestamp.timeIntervalSince(lastObservationAt ?? observation.timestamp)
+        if gap < 0 || gap > Self.pauseMergeSeconds {
+            let completed = finish(coverage: .partial, reason: .observationGap)
+            reset()
+            if observation.isEffectivelyCharging { begin(with: observation) }
+            return completed
+        }
+
+        if !observation.isOnAC {
+            let completed = finish(coverage: .complete, reason: .disconnected)
+            reset()
+            return completed
+        }
+
+        if observation.isEffectivelyCharging,
+           !wasActivelyCharging,
+           let pauseStartedAt,
+           observation.timestamp.timeIntervalSince(pauseStartedAt) > Self.pauseMergeSeconds {
+            let completed = finish(coverage: .complete, reason: .stopped)
+            reset()
+            begin(with: observation)
+            return completed
+        }
+
+        if observation.isEffectivelyCharging {
+            if wasActivelyCharging { activeDurationSeconds += max(0, gap) }
+            wasActivelyCharging = true
+            pauseStartedAt = nil
+            lastActiveAt = observation.timestamp
+            latestPercent = observation.percent
+            if let raw = observation.rawCapacityMah { latestCapacityMah = raw }
+            lastObservationAt = observation.timestamp
+            return nil
+        }
+
+        if wasActivelyCharging {
+            wasActivelyCharging = false
+            pauseStartedAt = observation.timestamp
+        }
+        lastObservationAt = observation.timestamp
+
+        if let pauseStartedAt,
+           observation.timestamp.timeIntervalSince(pauseStartedAt) > Self.pauseMergeSeconds {
+            let completed = finish(coverage: .complete, reason: .stopped)
+            reset()
+            return completed
+        }
+        return nil
+    }
+
+    private mutating func begin(with observation: ChargingObservation) {
+        startAt = observation.timestamp
+        lastObservationAt = observation.timestamp
+        lastActiveAt = observation.timestamp
+        startPercent = observation.percent
+        latestPercent = observation.percent
+        startCapacityMah = observation.rawCapacityMah
+        latestCapacityMah = observation.rawCapacityMah
+        activeDurationSeconds = 0
+        wasActivelyCharging = true
+        pauseStartedAt = nil
+    }
+
+    private func finish(
+        coverage: ChargingSessionCoverage,
+        reason: ChargingSessionEndReason
+    ) -> ChargingSession? {
+        guard let startAt, let endAt = lastActiveAt,
+              activeDurationSeconds >= Self.minimumSessionSeconds else { return nil }
+        let capacityGain = {
+            guard let startCapacityMah, let latestCapacityMah,
+                  latestCapacityMah >= startCapacityMah else { return nil as Int? }
+            return latestCapacityMah - startCapacityMah
+        }()
+        guard latestPercent > startPercent || (capacityGain ?? 0) > 0 else { return nil }
+        return ChargingSession(
+            startAt: startAt,
+            endAt: endAt,
+            startPercent: startPercent,
+            endPercent: latestPercent,
+            activeDurationSeconds: activeDurationSeconds,
+            startCapacityMah: startCapacityMah,
+            endCapacityMah: latestCapacityMah,
+            capacityGainMah: capacityGain,
+            coverage: coverage,
+            endReason: reason
+        )
+    }
+
+    private mutating func reset() {
+        startAt = nil
+        lastObservationAt = nil
+        lastActiveAt = nil
+        startPercent = 0
+        latestPercent = 0
+        startCapacityMah = nil
+        latestCapacityMah = nil
+        activeDurationSeconds = 0
+        wasActivelyCharging = false
+        pauseStartedAt = nil
     }
 }
 

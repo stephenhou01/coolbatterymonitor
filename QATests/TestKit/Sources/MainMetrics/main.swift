@@ -2423,6 +2423,114 @@ expect(ChargeSpeedEstimate.resolve(data: fullBattery, samples: measuredSamples,
                                    now: speedNow) == nil,
        "已满电时不显示 +0%，返回 nil")
 
+// MARK: - 充电会话历史
+
+print("── 充电会话历史：暂停合并、缺口恢复与真实容量")
+
+func chargeObservation(_ seconds: TimeInterval,
+                       charging: Bool = true,
+                       onAC: Bool = true,
+                       percent: Int,
+                       capacity: Int?) -> ChargingObservation {
+    ChargingObservation(
+        timestamp: speedNow.addingTimeInterval(seconds),
+        isOnAC: onAC,
+        isEffectivelyCharging: charging,
+        percent: percent,
+        rawCapacityMah: capacity
+    )
+}
+
+var normalTracker = ChargingSessionTracker()
+_ = normalTracker.record(chargeObservation(0, percent: 40, capacity: 2_000))
+_ = normalTracker.record(chargeObservation(60, percent: 41, capacity: 2_040))
+_ = normalTracker.record(chargeObservation(120, percent: 42, capacity: 2_080))
+let normalSession = normalTracker.record(
+    chargeObservation(130, charging: false, onAC: false, percent: 42, capacity: 2_080)
+)
+expect(normalSession?.activeDurationSeconds == 120
+       && normalSession?.recoveredPercent == 2
+       && normalSession?.capacityGainMah == 80
+       && normalSession?.endReason == .disconnected,
+       "拔电结束会话：实际充电 2 分钟、恢复 2 个百分点、净增 80 mAh")
+expect(normalSession.map { abs($0.averageGainPercent(overMinutes: 10) - 10) < 0.001 } == true
+       && normalSession.map { abs($0.averageGainPercent(overMinutes: 5) - 5) < 0.001 } == true,
+       "完成会话的 5/10 分钟平均速度按实际充电时长线性换算")
+
+var pauseTracker = ChargingSessionTracker()
+_ = pauseTracker.record(chargeObservation(0, percent: 50, capacity: 2_500))
+_ = pauseTracker.record(chargeObservation(60, percent: 51, capacity: 2_540))
+_ = pauseTracker.record(chargeObservation(120, percent: 52, capacity: 2_580))
+_ = pauseTracker.record(chargeObservation(130, charging: false, percent: 52, capacity: 2_580))
+_ = pauseTracker.record(chargeObservation(310, percent: 53, capacity: 2_620))
+_ = pauseTracker.record(chargeObservation(370, percent: 54, capacity: 2_660))
+let mergedPause = pauseTracker.record(
+    chargeObservation(380, charging: false, onAC: false, percent: 54, capacity: 2_660)
+)
+expect(mergedPause?.activeDurationSeconds == 180
+       && mergedPause?.endPercent == 54,
+       "恰好 3 分钟的短暂停顿合并，暂停时间不计入实际充电时长")
+
+var splitTracker = ChargingSessionTracker()
+_ = splitTracker.record(chargeObservation(0, percent: 60, capacity: 3_000))
+_ = splitTracker.record(chargeObservation(60, percent: 61, capacity: 3_040))
+_ = splitTracker.record(chargeObservation(120, percent: 62, capacity: 3_080))
+_ = splitTracker.record(chargeObservation(130, charging: false, percent: 62, capacity: 3_080))
+let splitFirst = splitTracker.record(chargeObservation(311, percent: 63, capacity: 3_120))
+expect(splitFirst?.endPercent == 62 && splitTracker.progress?.startPercent == 63,
+       "暂停超过 3 分钟会结束旧会话，并以当前样本开始新会话")
+
+var noiseTracker = ChargingSessionTracker()
+_ = noiseTracker.record(chargeObservation(0, percent: 70, capacity: 3_500))
+_ = noiseTracker.record(chargeObservation(60, percent: 71, capacity: 3_530))
+expect(noiseTracker.record(
+    chargeObservation(70, charging: false, onAC: false, percent: 71, capacity: 3_530)
+) == nil, "不足 2 分钟的充电片段不会写入历史")
+
+var noGrowthTracker = ChargingSessionTracker()
+_ = noGrowthTracker.record(chargeObservation(0, percent: 80, capacity: 3_800))
+_ = noGrowthTracker.record(chargeObservation(60, percent: 80, capacity: 3_800))
+_ = noGrowthTracker.record(chargeObservation(120, percent: 80, capacity: 3_800))
+expect(noGrowthTracker.record(
+    chargeObservation(130, charging: false, onAC: false, percent: 80, capacity: 3_800)
+) == nil, "达到 2 分钟但电量没有增长的片段仍不会写入历史")
+
+var restoredTracker = ChargingSessionTracker()
+_ = restoredTracker.record(chargeObservation(0, percent: 30, capacity: 1_500))
+_ = restoredTracker.record(chargeObservation(60, percent: 31, capacity: 1_540))
+_ = restoredTracker.record(chargeObservation(120, percent: 32, capacity: 1_580))
+if let encoded = try? JSONEncoder().encode(restoredTracker),
+   var decoded = try? JSONDecoder().decode(ChargingSessionTracker.self, from: encoded) {
+    _ = decoded.record(chargeObservation(300, percent: 33, capacity: 1_620))
+    expect(decoded.progress?.activeDurationSeconds == 300,
+           "重启间隔不超过 3 分钟时续接运行中会话")
+} else {
+    expect(false, "运行中会话应可编码并恢复")
+}
+
+var gapTracker = ChargingSessionTracker()
+_ = gapTracker.record(chargeObservation(0, percent: 20, capacity: nil))
+_ = gapTracker.record(chargeObservation(60, percent: 21, capacity: nil))
+_ = gapTracker.record(chargeObservation(120, percent: 22, capacity: nil))
+let partialSession = gapTracker.record(chargeObservation(301, percent: 23, capacity: 1_200))
+expect(partialSession?.coverage == .partial
+       && partialSession?.endReason == .observationGap
+       && partialSession?.capacityGainMah == nil,
+       "观测中断超过 3 分钟会保存不完整记录，缺失起点容量时不反推 mAh")
+
+let legacyJSON = Data("""
+[{"date":"2026-08-10","startTime":"08:00:00","endTime":"08:30:00","startPercent":20,"endPercent":50,"durationMinutes":30,"ratePerHour":60,"note":"moderate"}]
+""".utf8)
+if let decodedLegacy = try? JSONDecoder().decode([ChargingSession].self, from: legacyJSON).first {
+    expect(decodedLegacy.durationMinutes == 30
+           && decodedLegacy.recoveredPercent == 30
+           && decodedLegacy.capacityGainMah == nil
+           && decodedLegacy.endReason == .legacy,
+           "旧 history_cache.json 兼容解码，容量字段保持不可用")
+} else {
+    expect(false, "旧 history_cache.json 应能兼容解码")
+}
+
 // MARK: - 两个新菜单栏指标
 
 print("── 菜单栏新增：电池充电功率与电池充电速度")
