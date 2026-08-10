@@ -224,6 +224,7 @@ struct BatteryHardwareDetail: Equatable {
     var adapterEfficiencyLoss: Int = 0     // mW，仅插电
     var accumulatedWallEnergy: Int = 0     // 累计，一直有值
     var accumulatedSystemLoad: Int64? = nil
+    var systemPowerInAccumulatorCount: Int64? = nil
     var systemLoadAccumulatorCount: Int64? = nil
 
     /// 电量计累计遥测给出的本机长期平均功耗（W）。

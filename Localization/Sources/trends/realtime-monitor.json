@@ -250,16 +250,16 @@
       "pt": "BatteryData.SystemPower tem prioridade; só quando ele não está disponível o app recorre a SystemLoad ou a tensão × corrente. A linha de base de longo prazo vem da telemetria acumulada do medidor."
     },
     "p.help_summary_adapter_power": {
-      "en": "This is the power rating negotiated between the charger and the Mac, not necessarily what the Mac is drawing right now. These fields normally disappear when unplugged.",
-      "zh-Hans": "这是充电器与电脑协商出的额定功率，不是电脑此刻一定正在消耗这么多。拔掉电源后，这组字段通常会消失。",
-      "zh-Hant": "這是充電器與電腦協商出的額定功率，不代表電腦此刻一定正在使用這麼多。拔掉電源後，這組欄位通常會消失。",
-      "ja": "充電器とMacが交渉した定格電力であり、Macが今その電力を消費しているという意味ではありません。電源を外すと通常これらのフィールドは消えます。",
-      "ko": "충전기와 Mac이 협상한 정격 전력이며, Mac이 지금 실제로 그만큼 사용한다는 뜻은 아닙니다. 전원을 분리하면 보통 이 필드가 사라집니다.",
-      "de": "Das ist die zwischen Ladegerät und Mac ausgehandelte Nennleistung, nicht zwingend die momentan bezogene Leistung. Nach dem Abziehen verschwinden diese Felder normalerweise.",
-      "es": "Es la potencia nominal negociada entre el cargador y el Mac, no necesariamente lo que el Mac consume ahora. Estos campos suelen desaparecer al desconectar la corriente.",
-      "fr": "Il s'agit de la puissance nominale négociée entre le chargeur et le Mac, pas nécessairement de la puissance consommée à cet instant. Ces champs disparaissent généralement une fois débranché.",
-      "it": "È la potenza nominale negoziata tra caricatore e Mac, non necessariamente quella assorbita in questo momento. Questi campi in genere scompaiono quando si scollega l'alimentazione.",
-      "pt": "É a potência nominal negociada entre o carregador e o Mac, não necessariamente o que o Mac consome neste instante. Estes campos normalmente desaparecem ao desligar da tomada."
+      "en": "Identifies the connected charger by its system-reported type and rated power. The history shows when power was connected, unplugged, or changed; it is not live Mac consumption.",
+      "zh-Hans": "通过系统报告的类型和额定功率识别当前充电器，并记录何时接入、拔出或更换规格；这里不是电脑的实时耗电。",
+      "zh-Hant": "透過系統回報的類型和額定功率識別目前充電器，並記錄何時接入、拔出或更換規格；這裡不是電腦的即時耗電。",
+      "ja": "システムが報告する種類と定格電力で現在の充電器を識別し、接続・取り外し・定格変更の時刻を記録します。Mac のリアルタイム消費電力ではありません。",
+      "ko": "시스템이 보고한 유형과 정격 전력으로 현재 충전기를 식별하고 연결, 분리 또는 정격 변경 시점을 기록합니다. Mac의 실시간 소비 전력이 아닙니다.",
+      "de": "Identifiziert das verbundene Ladegerät anhand des vom System gemeldeten Typs und der Nennleistung. Der Verlauf zeigt Verbinden, Trennen und Leistungswechsel; er ist nicht der Live-Verbrauch des Mac.",
+      "es": "Identifica el cargador conectado por el tipo y la potencia nominal que indica el sistema. El historial muestra conexiones, desconexiones y cambios; no es el consumo instantáneo del Mac.",
+      "fr": "Identifie le chargeur connecté par son type et sa puissance nominale signalés par le système. L’historique montre les connexions, déconnexions et changements ; ce n’est pas la consommation en direct du Mac.",
+      "it": "Identifica il caricatore collegato tramite il tipo e la potenza nominale indicati dal sistema. La cronologia mostra collegamenti, scollegamenti e variazioni; non è il consumo in tempo reale del Mac.",
+      "pt": "Identifica o carregador ligado pelo tipo e pela potência nominal indicados pelo sistema. O histórico mostra ligações, remoções e alterações; não é o consumo em tempo real do Mac."
     },
     "p.help_summary_adapter_output_power": {
       "en": "This is the real-time power the adapter supplies to the whole Mac. It includes system use and any battery charging, so it is not battery charging power.",

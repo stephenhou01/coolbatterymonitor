@@ -4,11 +4,16 @@ struct MenuBarStatusLabel: View {
     let data: BatteryData
     let secondaryMetric: MenuBarMetric
     var chargeSpeed: ChargeSpeedEstimate? = nil
+    let languageCode: String
 
     private var presentation: MenuBarPresentation { .init(data: data, chargeSpeed: chargeSpeed) }
 
     var body: some View {
         Text(presentation.menuBarText(secondaryMetric: secondaryMetric))
+            // MenuBarExtra's label is hosted outside the dashboard window.
+            // Give that host an explicit identity change when the in-app
+            // language changes so it cannot retain the previous localized text.
+            .id(languageCode)
             .monospacedDigit()
         .accessibilityLabel("\(presentation.percentText), \(presentation.title(for: secondaryMetric)) \(presentation.value(for: secondaryMetric))")
     }
@@ -22,6 +27,7 @@ struct MenuBarTopStatusConfigurationView: View {
     var chargeSpeed: ChargeSpeedEstimate? = nil
 
     @Environment(MenuBarSettings.self) private var menuSettings
+    @State private var localization = L10n.shared
 
     private var presentation: MenuBarPresentation { .init(data: data, chargeSpeed: chargeSpeed) }
 
@@ -71,14 +77,15 @@ struct MenuBarTopStatusConfigurationView: View {
     /// the exact same view and formatting used by `MenuBarExtra`.
     private var menuBarPreview: some View {
         HStack(spacing: compact ? 7 : 9) {
-            Image(systemName: "apple.logo")
+            Image(systemName: "battery.100percent.bolt")
                 .font(.system(size: compact ? 9.5 : 11, weight: .semibold))
 
             Spacer(minLength: 12)
 
             MenuBarStatusLabel(data: data,
                                secondaryMetric: menuSettings.secondaryMetric,
-                               chargeSpeed: chargeSpeed)
+                               chargeSpeed: chargeSpeed,
+                               languageCode: localization.effectiveCode)
                 .font(.system(size: compact ? 9.5 : 11, weight: .medium))
 
             Divider()

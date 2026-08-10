@@ -34,7 +34,19 @@ struct PowerFlowDiagram: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var isWindowVisible = true
 
-    private var hasAdapter: Bool { flow.adapterRatedWatts != nil }
+    private var hasAdapter: Bool { flow.adapterConnectionState == .connected }
+
+    private var adapterDetail: String {
+        switch flow.adapterConnectionState {
+        case .connected:
+            return flow.adapterRatedWatts.map { "\($0) W" }
+                ?? dashboardText("shell.flow_adapter_power_pending")
+        case .disconnected:
+            return dashboardText("shell.not_connected")
+        case .unknown:
+            return dashboardText("shell.flow_adapter_checking")
+        }
+    }
 
     private var isAnimating: Bool { isLive && isWindowVisible && !reduceMotion }
 
@@ -61,8 +73,7 @@ struct PowerFlowDiagram: View {
                     symbol: "powerplug.fill",
                     tint: hasAdapter ? AppTheme.chargingBlue : AppTheme.textTertiary,
                     title: dashboardText("shell.flow_adapter"),
-                    detail: flow.adapterRatedWatts.map { "\($0) W" }
-                        ?? dashboardText("shell.not_connected"),
+                    detail: adapterDetail,
                     dimmed: !hasAdapter
                 )
                 .frame(width: 104)
@@ -241,7 +252,9 @@ struct PowerFlowDiagram: View {
                                        replacements: ["watts": LNum("%.1f", watts)]))
         }
         if parts.isEmpty {
-            parts.append(dashboardText("shell.flow_idle"))
+            parts.append(flow.adapterConnectionState == .unknown
+                         ? dashboardText("shell.flow_adapter_checking")
+                         : dashboardText("shell.flow_idle"))
         }
         return parts.joined(separator: "；")
     }

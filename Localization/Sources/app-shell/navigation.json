@@ -70,28 +70,28 @@
       "pt": "Ajustes"
     },
     "shell.sidebar_subtitle": {
-      "en": "Your Mac battery dashboard",
-      "zh-Hans": "你的 Mac 电池仪表盘",
-      "zh-Hant": "你的 Mac 電池儀表板",
-      "ja": "Mac のバッテリーダッシュボード",
-      "ko": "Mac 배터리 대시보드",
-      "de": "Dein Mac-Batterie-Dashboard",
-      "es": "El panel de la batería de tu Mac",
-      "fr": "Le tableau de bord de la batterie de votre Mac",
-      "it": "La dashboard della batteria del tuo Mac",
-      "pt": "O painel da bateria do seu Mac"
+      "en": "Battery data dashboard",
+      "zh-Hans": "电池数据仪表盘",
+      "zh-Hant": "電池資料儀表板",
+      "ja": "バッテリーデータダッシュボード",
+      "ko": "배터리 데이터 대시보드",
+      "de": "Batterie-Dashboard",
+      "es": "Panel de batería",
+      "fr": "Tableau de bord batterie",
+      "it": "Dashboard batteria",
+      "pt": "Painel da bateria"
     },
     "shell.local_only": {
-      "en": "Data stays on this Mac",
-      "zh-Hans": "数据仅保存在这台 Mac",
-      "zh-Hant": "資料僅儲存在這台 Mac",
-      "ja": "データはこの Mac 内にのみ保存されます",
-      "ko": "데이터는 이 Mac에만 저장됩니다",
-      "de": "Daten bleiben nur auf diesem Mac",
-      "es": "Los datos se quedan en este Mac",
-      "fr": "Les données restent sur ce Mac",
-      "it": "I dati restano su questo Mac",
-      "pt": "Os dados ficam neste Mac"
+      "en": "Data stays on this computer",
+      "zh-Hans": "数据仅保存在这台电脑",
+      "zh-Hant": "資料僅儲存在這台電腦",
+      "ja": "データはこのコンピュータ内にのみ保存されます",
+      "ko": "데이터는 이 컴퓨터에만 저장됩니다",
+      "de": "Daten bleiben nur auf diesem Computer",
+      "es": "Los datos se quedan en este equipo",
+      "fr": "Les données restent sur cet ordinateur",
+      "it": "I dati restano su questo computer",
+      "pt": "Os dados ficam neste computador"
     },
     "shell.technical_subtitle": {
       "en": "All metrics, formulas, sources, and raw system fields remain available",

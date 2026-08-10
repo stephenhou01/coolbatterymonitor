@@ -112,14 +112,23 @@ struct SystemFieldReading: Identifiable, Equatable {
     /// code that refreshes it cannot drift apart.
     var helpID: String { "system-field|\(id)" }
 
-    var help: MetricHelpContent {
+    /// The legacy property preserves the fully technical representation for
+    /// callers that explicitly request raw evidence. UI call sites should use
+    /// `help(showSystemFieldNames:)` so the opt-in preference is respected.
+    var help: MetricHelpContent { help(showSystemFieldNames: true) }
+
+    func help(showSystemFieldNames: Bool) -> MetricHelpContent {
         let unavailable = dashboardText("p.system_data_unavailable")
         let summary = isAvailable ? metadata.localizedMeaning : unavailable
         let localizedNote = metadata.localizedNote
         let note = localizedNote.isEmpty ? summary : "\(summary)\n\n\(localizedNote)"
         return MetricHelpContent(
             id: helpID,
-            title: metadata.path,
+            title: SystemFieldPresentation.fieldLabel(
+                rawName: metadata.path,
+                friendlyName: metadata.localizedMeaning,
+                showRaw: showSystemFieldNames
+            ),
             summary: note,
             result: valueWithUnit,
             rawFields: [.init(name: metadata.path, value: value, unit: metadata.localizedUnit)],

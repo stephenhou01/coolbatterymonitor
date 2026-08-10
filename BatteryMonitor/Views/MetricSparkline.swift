@@ -2,8 +2,8 @@ import SwiftUI
 
 /// A trend line drawn *behind* a metric's value rather than beside it.
 ///
-/// The rail is seven columns wide; a separate chart row per card would have cost
-/// every card the same height again. Sitting the line under the number costs
+/// The overview rail is a compact 3 × 3 grid; a separate chart row per card
+/// would have cost every card the same height again. Sitting the line under the number costs
 /// nothing vertically and puts the shape where the eye already is.
 ///
 /// Deliberately unlabelled and unaxed: it answers "rising, falling, or steady"
@@ -12,6 +12,7 @@ import SwiftUI
 struct MetricSparkline: View {
     let values: [Double]
     let tint: Color
+    var minimumVisibleRange: Double = Self.minimumRange
 
     /// Two points make a line; one makes a dot that reads as noise.
     static let minimumPoints = 2
@@ -21,7 +22,7 @@ struct MetricSparkline: View {
 
     var body: some View {
         GeometryReader { geo in
-            let shaped = Self.normalised(values)
+            let shaped = Self.normalised(values, minimumRange: minimumVisibleRange)
             if shaped.count >= Self.minimumPoints {
                 let line = Self.path(shaped, in: geo.size)
                 ZStack {
@@ -40,12 +41,15 @@ struct MetricSparkline: View {
 
     /// Maps the samples into 0...1 with 0 at the bottom. A flat series lands at
     /// mid-height rather than pinned to an edge.
-    static func normalised(_ values: [Double]) -> [Double] {
+    static func normalised(
+        _ values: [Double],
+        minimumRange: Double = Self.minimumRange
+    ) -> [Double] {
         let usable = values.filter { $0.isFinite }
         guard usable.count >= minimumPoints,
               let low = usable.min(), let high = usable.max() else { return [] }
         let span = high - low
-        guard span >= minimumRange else { return usable.map { _ in 0.5 } }
+        guard span >= max(0, minimumRange) else { return usable.map { _ in 0.5 } }
         return usable.map { ($0 - low) / span }
     }
 

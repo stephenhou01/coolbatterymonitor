@@ -4,6 +4,7 @@ struct DashboardSettingsPage: View {
     @EnvironmentObject private var batteryService: BatteryService
     @EnvironmentObject private var processService: ProcessMonitorService
     @Environment(MenuBarSettings.self) private var menuSettings
+    @Environment(SystemFieldDisplaySettings.self) private var systemFieldDisplay
 
     var body: some View {
         ScrollView {
@@ -18,6 +19,19 @@ struct DashboardSettingsPage: View {
                 settingsCard(icon: "globe", title: dashboardText("p.menu_language")) {
                     LanguageSelectionMenu(fullWidth: true)
                         .frame(width: 230)
+                }
+                settingsCard(icon: "textformat.abc", title: dashboardText("settings.system_field_names")) {
+                    Toggle(isOn: Binding(
+                        get: { systemFieldDisplay.showSystemFieldNames },
+                        set: { systemFieldDisplay.setShowSystemFieldNames($0) }
+                    )) {
+                        Text(dashboardText("settings.system_field_names_note"))
+                            .font(.system(size: 10.5))
+                            .foregroundStyle(AppTheme.textTertiary)
+                            .multilineTextAlignment(.trailing)
+                    }
+                    .toggleStyle(.switch)
+                    .frame(maxWidth: 360, alignment: .trailing)
                 }
                 menuBarMetricSettingsCard
                 settingsCard(icon: "arrow.triangle.2.circlepath", title: dashboardText("shell.live_refresh")) {

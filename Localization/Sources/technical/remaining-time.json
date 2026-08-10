@@ -21,28 +21,28 @@
       "pt": "Três estimativas de autonomia"
     },
     "p.runtime_compare_summary": {
-      "en": "The macOS system time is the primary result. The other two values convert the same remaining energy using stable and current power use.",
-      "zh-Hans": "主结果以 macOS 系统时间为准；下面两项是同一份剩余电量分别按稳健功耗和当前功耗换算的参考值。",
-      "zh-Hant": "主要結果以 macOS 系統時間為準；下方兩項是將同一份剩餘電量分別按穩健功耗與目前功耗換算的參考值。",
-      "ja": "主な結果は macOS のシステム時間です。下の2項目は、同じ残存エネルギーを安定時と現在の消費電力で換算した参考値です。",
-      "ko": "주요 결과는 macOS 시스템 시간입니다. 아래 두 값은 동일한 남은 에너지를 안정 전력과 현재 전력으로 환산한 참고치입니다.",
-      "de": "Die macOS-Systemzeit ist das Hauptergebnis. Die beiden weiteren Werte rechnen dieselbe Restenergie mit stabiler beziehungsweise aktueller Leistungsaufnahme um.",
-      "es": "El tiempo del sistema de macOS es el resultado principal. Los otros dos valores convierten la misma energía restante usando el consumo estable y el actual.",
-      "fr": "Le temps système de macOS reste le résultat principal. Les deux autres valeurs convertissent la même énergie restante selon la consommation stable et la consommation actuelle.",
-      "it": "Il tempo di sistema macOS è il risultato principale. Gli altri due valori convertono la stessa energia residua usando il consumo stabile e quello attuale.",
-      "pt": "O tempo do sistema macOS é o resultado principal. Os outros dois valores convertem a mesma energia restante usando o consumo estável e o consumo atual."
+      "en": "The system time is the primary result. The other two values convert the same remaining energy using stable and current power use.",
+      "zh-Hans": "主结果以系统剩余时间为准；下面两项是同一份剩余电量分别按稳健功耗和当前功耗换算的参考值。",
+      "zh-Hant": "主要結果以系統剩餘時間為準；下方兩項是將同一份剩餘電量分別按穩健功耗與目前功耗換算的參考值。",
+      "ja": "主な結果はシステムの残り時間です。下の2項目は、同じ残存エネルギーを安定時と現在の消費電力で換算した参考値です。",
+      "ko": "주요 결과는 시스템 남은 시간입니다. 아래 두 값은 동일한 남은 에너지를 안정 전력과 현재 전력으로 환산한 참고치입니다.",
+      "de": "Die Systemzeit ist das Hauptergebnis. Die beiden weiteren Werte rechnen dieselbe Restenergie mit stabiler beziehungsweise aktueller Leistungsaufnahme um.",
+      "es": "El tiempo restante del sistema es el resultado principal. Los otros dos valores convierten la misma energía restante usando el consumo estable y el actual.",
+      "fr": "Le temps restant du système est le résultat principal. Les deux autres valeurs convertissent la même énergie restante selon la consommation stable et la consommation actuelle.",
+      "it": "Il tempo residuo del sistema è il risultato principale. Gli altri due valori convertono la stessa energia residua usando il consumo stabile e quello attuale.",
+      "pt": "O tempo restante do sistema é o resultado principal. Os outros dois valores convertem a mesma energia restante usando o consumo estável e o consumo atual."
     },
     "p.runtime_system_label": {
-      "en": "macOS time remaining",
-      "zh-Hans": "macOS 剩余时间",
-      "zh-Hant": "macOS 剩餘時間",
-      "ja": "macOS の残り時間",
-      "ko": "macOS 남은 시간",
-      "de": "Verbleibende macOS-Zeit",
-      "es": "Tiempo restante de macOS",
-      "fr": "Autonomie restante macOS",
-      "it": "Autonomia restante di macOS",
-      "pt": "Tempo restante do macOS"
+      "en": "System time remaining",
+      "zh-Hans": "系统剩余时间",
+      "zh-Hant": "系統剩餘時間",
+      "ja": "システム残り時間",
+      "ko": "시스템 남은 시간",
+      "de": "Verbleibende Systemzeit",
+      "es": "Tiempo restante del sistema",
+      "fr": "Temps restant du système",
+      "it": "Tempo residuo del sistema",
+      "pt": "Tempo restante do sistema"
     },
     "p.runtime_system_note": {
       "en": "Reads TimeRemaining directly and falls back to AvgTimeToEmpty when needed",
@@ -105,28 +105,28 @@
       "pt": "Indisponível"
     },
     "p.runtime_system_on_ac_estimate": {
-      "en": "Connected to power: macOS does not provide discharge time remaining · measured-power estimate: {time}, for unplugged reference only",
-      "zh-Hans": "当前接电，macOS 不提供放电剩余时间 · 按实测功耗估算 {time}，仅作拔电参考",
-      "zh-Hant": "目前接電，macOS 不提供放電剩餘時間 · 按實測功耗預估 {time}，僅作拔電參考",
-      "ja": "電源接続中は macOS が放電時の残り時間を提供しません・実測電力による {time} は電源を外した場合の参考値です",
-      "ko": "전원 연결 중에는 macOS가 방전 남은 시간을 제공하지 않습니다 · 측정 전력 기준 {time}은 전원을 분리했을 때의 참고값입니다",
-      "de": "Am Netz liefert macOS keine verbleibende Entladezeit · {time} nach gemessener Leistung dient nur als Referenz nach dem Trennen",
-      "es": "Con la corriente conectada, macOS no ofrece el tiempo de descarga restante · {time} según el consumo medido es solo una referencia al desconectarla",
-      "fr": "Sur secteur, macOS ne fournit pas le temps de décharge restant · {time} selon la puissance mesurée sert uniquement de référence après débranchement",
-      "it": "Con l'alimentazione collegata, macOS non fornisce il tempo di scarica residuo · {time} in base alla potenza misurata è solo un riferimento dopo lo scollegamento",
-      "pt": "Na tomada, o macOS não fornece o tempo restante de descarga · {time} pela potência medida serve apenas como referência após desconectar"
+      "en": "Connected to power: the system does not provide discharge time remaining · measured-power estimate: {time}, for unplugged reference only",
+      "zh-Hans": "当前接电，系统不提供放电剩余时间 · 按实测功耗估算 {time}，仅作拔电参考",
+      "zh-Hant": "目前接電，系統不提供放電剩餘時間 · 按實測功耗預估 {time}，僅作拔電參考",
+      "ja": "電源接続中はシステムが放電時の残り時間を提供しません・実測電力による {time} は電源を外した場合の参考値です",
+      "ko": "전원 연결 중에는 시스템이 방전 남은 시간을 제공하지 않습니다 · 측정 전력 기준 {time}은 전원을 분리했을 때의 참고값입니다",
+      "de": "Am Netz liefert das System keine verbleibende Entladezeit · {time} nach gemessener Leistung dient nur als Referenz nach dem Trennen",
+      "es": "Con la corriente conectada, el sistema no ofrece el tiempo de descarga restante · {time} según el consumo medido es solo una referencia al desconectarla",
+      "fr": "Sur secteur, le système ne fournit pas le temps de décharge restant · {time} selon la puissance mesurée sert uniquement de référence après débranchement",
+      "it": "Con l'alimentazione collegata, il sistema non fornisce il tempo di scarica residuo · {time} in base alla potenza misurata è solo un riferimento dopo lo scollegamento",
+      "pt": "Na tomada, o sistema não fornece o tempo restante de descarga · {time} pela potência medida serve apenas como referência após desconectar"
     },
     "p.runtime_system_on_ac_note": {
-      "en": "Connected to power: macOS does not provide discharge time remaining · available after unplugging and using the battery",
-      "zh-Hans": "当前接电，macOS 不提供放电剩余时间 · 拔电使用后生成",
-      "zh-Hant": "目前接電，macOS 不提供放電剩餘時間 · 拔電使用後產生",
-      "ja": "電源接続中は macOS が放電時の残り時間を提供しません・電源を外して使用すると表示されます",
-      "ko": "전원 연결 중에는 macOS가 방전 남은 시간을 제공하지 않습니다 · 전원을 분리해 배터리를 사용하면 표시됩니다",
-      "de": "Am Netz liefert macOS keine verbleibende Entladezeit · nach dem Trennen und Akkubetrieb verfügbar",
-      "es": "Con la corriente conectada, macOS no ofrece el tiempo de descarga restante · disponible tras desconectarla y usar la batería",
-      "fr": "Sur secteur, macOS ne fournit pas le temps de décharge restant · disponible après débranchement et utilisation de la batterie",
-      "it": "Con l'alimentazione collegata, macOS non fornisce il tempo di scarica residuo · disponibile dopo lo scollegamento e l'uso della batteria",
-      "pt": "Na tomada, o macOS não fornece o tempo restante de descarga · disponível após desconectar e usar a bateria"
+      "en": "Connected to power: the system does not provide discharge time remaining · available after unplugging and using the battery",
+      "zh-Hans": "当前接电，系统不提供放电剩余时间 · 拔电使用后生成",
+      "zh-Hant": "目前接電，系統不提供放電剩餘時間 · 拔電使用後產生",
+      "ja": "電源接続中はシステムが放電時の残り時間を提供しません・電源を外して使用すると表示されます",
+      "ko": "전원 연결 중에는 시스템이 방전 남은 시간을 제공하지 않습니다 · 전원을 분리해 배터리를 사용하면 표시됩니다",
+      "de": "Am Netz liefert das System keine verbleibende Entladezeit · nach dem Trennen und Akkubetrieb verfügbar",
+      "es": "Con la corriente conectada, el sistema no ofrece el tiempo de descarga restante · disponible tras desconectarla y usar la batería",
+      "fr": "Sur secteur, le système ne fournit pas le temps de décharge restant · disponible après débranchement et utilisation de la batterie",
+      "it": "Con l'alimentazione collegata, il sistema non fornisce il tempo di scarica residuo · disponibile dopo lo scollegamento e l'uso della batteria",
+      "pt": "Na tomada, o sistema não fornece o tempo restante de descarga · disponível após desconectar e usar a bateria"
     },
     "p.runtime_system_unavailable_estimate": {
       "en": "Estimated {time} from measured power · unplug and wait about 10 minutes, then check the system time again",
@@ -237,16 +237,16 @@
       "pt": "Última leitura às {time}, há {age} s · atualizado a cada 10 segundos"
     },
     "p.runtime_compare_source": {
-      "en": "The macOS time comes from AppleSmartBattery. The two calculated values use this Mac's remaining energy and measured power only for comparison and are never written to system runtime history.",
-      "zh-Hans": "macOS 系统时间来自 AppleSmartBattery；两项计算值由本机剩余能量和实测功耗推导，只作对照，不写入系统续航历史。",
-      "zh-Hant": "macOS 系統時間來自 AppleSmartBattery；兩項計算值由本機剩餘能量與實測功耗推導，只作對照，不寫入系統續航歷史。",
-      "ja": "macOS の時間は AppleSmartBattery から取得します。2つの計算値は、このMacの残存エネルギーと実測電力から比較用に算出し、システムの駆動時間履歴には保存しません。",
-      "ko": "macOS 시간은 AppleSmartBattery에서 가져옵니다. 두 계산값은 이 Mac의 남은 에너지와 측정 전력으로 비교용으로만 산출하며 시스템 사용 시간 기록에는 저장하지 않습니다.",
-      "de": "Die macOS-Zeit stammt aus AppleSmartBattery. Die beiden berechneten Werte nutzen Restenergie und gemessene Leistung dieses Mac nur zum Vergleich und werden nicht in den Systemverlauf geschrieben.",
-      "es": "El tiempo de macOS procede de AppleSmartBattery. Los otros dos valores se calculan con la energía restante y el consumo medido de este Mac solo para comparar y no se guardan en el historial del sistema.",
-      "fr": "Le temps macOS provient d’AppleSmartBattery. Les deux valeurs calculées utilisent l’énergie restante et la puissance mesurée de ce Mac uniquement à titre de comparaison et ne sont pas enregistrées dans l’historique système.",
-      "it": "Il tempo macOS proviene da AppleSmartBattery. I due valori calcolati usano l’energia residua e la potenza misurata di questo Mac solo per confronto e non vengono salvati nella cronologia di sistema.",
-      "pt": "O tempo do macOS vem do AppleSmartBattery. Os dois valores calculados usam a energia restante e a potência medida deste Mac apenas para comparação e não são gravados no histórico do sistema."
+      "en": "The system time comes from the raw AppleSmartBattery field. The two calculated values use this computer's remaining energy and measured power only for comparison and are never written to system runtime history.",
+      "zh-Hans": "系统剩余时间来自原始字段 AppleSmartBattery；两项计算值由本机剩余能量和实测功耗推导，只作对照，不写入系统续航历史。",
+      "zh-Hant": "系統剩餘時間來自原始欄位 AppleSmartBattery；兩項計算值由本機剩餘能量與實測功耗推導，只作對照，不寫入系統續航歷史。",
+      "ja": "システムの残り時間は生の AppleSmartBattery フィールドから取得します。2つの計算値は、このコンピュータの残存エネルギーと実測電力から比較用に算出し、システムの駆動時間履歴には保存しません。",
+      "ko": "시스템 남은 시간은 원시 AppleSmartBattery 필드에서 가져옵니다. 두 계산값은 이 컴퓨터의 남은 에너지와 측정 전력으로 비교용으로만 산출하며 시스템 사용 시간 기록에는 저장하지 않습니다.",
+      "de": "Die Systemzeit stammt aus dem Rohfeld AppleSmartBattery. Die beiden berechneten Werte nutzen Restenergie und gemessene Leistung dieses Computers nur zum Vergleich und werden nicht in den Systemverlauf geschrieben.",
+      "es": "El tiempo del sistema procede del campo original AppleSmartBattery. Los otros dos valores se calculan con la energía restante y el consumo medido de este equipo solo para comparar y no se guardan en el historial del sistema.",
+      "fr": "Le temps système provient du champ brut AppleSmartBattery. Les deux valeurs calculées utilisent l’énergie restante et la puissance mesurée de cet ordinateur uniquement à titre de comparaison et ne sont pas enregistrées dans l’historique système.",
+      "it": "Il tempo di sistema proviene dal campo grezzo AppleSmartBattery. I due valori calcolati usano l’energia residua e la potenza misurata di questo computer solo per confronto e non vengono salvati nella cronologia di sistema.",
+      "pt": "O tempo do sistema vem do campo bruto AppleSmartBattery. Os dois valores calculados usam a energia restante e a potência medida deste computador apenas para comparação e não são gravados no histórico do sistema."
     }
   }
 }

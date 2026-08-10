@@ -34,7 +34,14 @@ struct MetricHelpTrendPoint: Identifiable, Equatable {
     var segmentID: Int = 0
     var sampleCount: Int = 1
 
-    var id: Date { timestamp }
+    var id: String { "\(timestamp.timeIntervalSince1970)-\(segmentID)" }
+}
+
+enum MetricHelpTrendPresentation: Equatable {
+    /// Numeric telemetry is averaged into closed, fixed buckets.
+    case averaged
+    /// Event-driven state keeps exact transition times and draws flat steps.
+    case stateChanges
 }
 
 enum MetricHelpTrendRange: String, CaseIterable, Identifiable {
@@ -89,16 +96,119 @@ enum MetricHelpTrendRange: String, CaseIterable, Identifiable {
     /// polling cannot make a chart promise a faster visible cadence.
     /// Only short bounded holes are fitted; longer offline periods remain
     /// separate line segments.
-    func chartPoints(from points: [MetricHelpTrendPoint], maximumCount: Int = 240) -> [MetricHelpTrendPoint] {
+    func chartPoints(
+        from points: [MetricHelpTrendPoint],
+        maximumCount: Int = 240,
+        presentation: MetricHelpTrendPresentation = .averaged,
+        preservesSourceSegments: Bool = false
+    ) -> [MetricHelpTrendPoint] {
         let sorted = points.filter { $0.value.isFinite }.sorted { $0.timestamp < $1.timestamp }
         guard let latest = sorted.last?.timestamp else { return [] }
+        if presentation == .stateChanges {
+            return stateChangePoints(sorted, latest: latest)
+        }
         let interval = bucketDuration
         let end = Date(
             timeIntervalSince1970: floor(latest.timeIntervalSince1970 / interval) * interval
         )
         let start = end.addingTimeInterval(-duration)
         let visible = sorted.filter { $0.timestamp >= start && $0.timestamp < end }
+        if preservesSourceSegments {
+            return segmentedBuckets(visible, start: start, count: targetPointCount)
+        }
         return bucketed(visible, start: start, count: targetPointCount)
+    }
+
+    private func segmentedBuckets(
+        _ points: [MetricHelpTrendPoint],
+        start: Date,
+        count: Int
+    ) -> [MetricHelpTrendPoint] {
+        guard count > 0 else { return [] }
+        let interval = duration / Double(count)
+        let grouped = Dictionary(grouping: points) { point in
+            SegmentBucket(
+                index: Int(floor(point.timestamp.timeIntervalSince(start) / interval)),
+                segmentID: point.segmentID
+            )
+        }
+
+        return grouped.compactMap { key, bucket -> MetricHelpTrendPoint? in
+            guard (0..<count).contains(key.index), !bucket.isEmpty else { return nil }
+            let weight = bucket.reduce(0) { $0 + max(1, $1.sampleCount) }
+            let value = bucket.reduce(0.0) {
+                $0 + $1.value * Double(max(1, $1.sampleCount))
+            } / Double(weight)
+            return MetricHelpTrendPoint(
+                timestamp: start.addingTimeInterval((Double(key.index) + 0.5) * interval),
+                value: value,
+                quality: .measured,
+                segmentID: key.segmentID,
+                sampleCount: weight
+            )
+        }
+        .sorted {
+            if $0.timestamp == $1.timestamp { return $0.segmentID < $1.segmentID }
+            return $0.timestamp < $1.timestamp
+        }
+    }
+
+    private struct SegmentBucket: Hashable {
+        let index: Int
+        let segmentID: Int
+    }
+
+    /// Charger attachment and negotiated rating are discrete states. Averaging
+    /// them would invent impossible adapters (65 W + 30 W becoming 47.5 W), so
+    /// preserve the exact changes and add a range-boundary anchor when the state
+    /// began before the selected window.
+    private func stateChangePoints(
+        _ points: [MetricHelpTrendPoint],
+        latest: Date
+    ) -> [MetricHelpTrendPoint] {
+        let start = latest.addingTimeInterval(-duration)
+        let grouped = Dictionary(grouping: points, by: \.segmentID)
+        var visible: [MetricHelpTrendPoint] = []
+
+        for segmentID in grouped.keys.sorted() {
+            guard let segment = grouped[segmentID]?.sorted(by: { $0.timestamp < $1.timestamp }),
+                  let first = segment.first,
+                  let last = segment.last,
+                  last.timestamp >= start,
+                  first.timestamp <= latest else { continue }
+
+            if first.timestamp < start,
+               let anchor = segment.last(where: { $0.timestamp <= start }) {
+                visible.append(MetricHelpTrendPoint(
+                    timestamp: start,
+                    value: anchor.value,
+                    quality: .measured,
+                    segmentID: segmentID,
+                    sampleCount: anchor.sampleCount
+                ))
+            }
+            visible.append(contentsOf: segment.filter {
+                $0.timestamp >= start && $0.timestamp <= latest
+            })
+        }
+
+        // Consecutive duplicate states carry no new information, except that the
+        // final duplicate extends a horizontal line to the latest observation.
+        var compact: [MetricHelpTrendPoint] = []
+        for point in visible.sorted(by: { $0.timestamp < $1.timestamp }) {
+            if compact.count >= 2,
+               let last = compact.last,
+               let beforeLast = compact.dropLast().last,
+               last.segmentID == point.segmentID,
+               beforeLast.segmentID == point.segmentID,
+               abs(last.value - point.value) < 0.001,
+               abs(beforeLast.value - point.value) < 0.001 {
+                compact[compact.count - 1] = point
+            } else {
+                compact.append(point)
+            }
+        }
+        return compact
     }
 
     private func bucketed(_ points: [MetricHelpTrendPoint], start: Date, count: Int) -> [MetricHelpTrendPoint] {
@@ -169,38 +279,59 @@ struct MetricHelpTrend: Equatable {
     let points: [MetricHelpTrendPoint]
     /// Dashed reference line, e.g. an adapter's negotiated ceiling.
     var ceiling: Double? = nil
+    /// Number of decimals used by hover and y-axis labels. Most physical metrics
+    /// use one; capacity discharge rates need two or every normal reading rounds
+    /// to 0.0.
+    var valueFractionDigits: Int = 1
+    /// Keep explicit observation boundaries through fixed-bucket reduction.
+    /// Used by rates where sleep, charging and gauge recalibration must remain
+    /// visible as breaks instead of being averaged or interpolated away.
+    var preservesSourceSegments: Bool = false
     /// Power starts the y axis at zero, because "half the wattage" should look
     /// like half. Temperature does not: a 0℃ floor would flatten every real
     /// swing a battery actually makes.
     var baselineAtZero: Bool = true
+    /// Adapter identity is a state timeline; all other metrics use averaged
+    /// numeric telemetry unless they explicitly opt in.
+    var presentation: MetricHelpTrendPresentation = .averaged
     /// Shown instead of the chart when there are not yet two samples.
     var waitingText: String = dashboardText("p.adapter_trend_waiting")
 
     var isPlottable: Bool { points.count >= 2 }
+
+    func formattedValue(_ value: Double) -> String {
+        let digits = min(max(valueFractionDigits, 0), 3)
+        return LNum("%.\(digits)f", value)
+    }
 }
 
-/// Consumer-facing explanation of an adapter's negotiated PD contract. The
-/// rated contract and the Mac's live input are deliberately kept separate:
-/// 20V × 3.25A describes what the adapter can provide, not what the Mac is
-/// necessarily drawing at this instant.
-struct MetricPowerContract: Equatable {
+struct MetricAdapterHistoryEvent: Identifiable, Equatable {
+    let id: String
+    let kind: AdapterUsageEventKind
+    let timestamp: Date
+    let title: String
+    let detail: String
+}
+
+/// Consumer-facing adapter identity and usage history. The technical PD fields
+/// remain available in the raw-field section, while this block answers the
+/// product questions: which charger, when it changed, and how long it has been
+/// connected this time.
+struct MetricAdapterUsage: Equatable {
     let stateTitle: String
     let stateDetail: String
     let isConnected: Bool
-    let isNegotiated: Bool
-    let voltageLabel: String
-    let voltageText: String
-    let currentLabel: String
-    let currentText: String
+    let modelLabel: String
+    let modelText: String
     let powerLabel: String
     let powerText: String
-    let equationText: String
-    let equationNote: String
-    let trendTitle: String
-    let trendValue: String
-    let trendNote: String
-    let trendPoints: [MetricHelpTrendPoint]
-    let ceilingWatts: Double?
+    let durationLabel: String
+    let durationText: String
+    let durationNote: String
+    let trend: MetricHelpTrend
+    let eventsTitle: String
+    let events: [MetricAdapterHistoryEvent]
+    let emptyEventsText: String
 }
 
 /// Content shared by every question-mark affordance on the final dashboard.
@@ -219,7 +350,7 @@ struct MetricHelpContent: Identifiable, Equatable {
     /// property snapshot backs the whole card, so one read time is honest.
     var readAt: MetricReadStamp? = nil
     var comparisonResults: [MetricHelpResult] = []
-    var powerContract: MetricPowerContract? = nil
+    var adapterUsage: MetricAdapterUsage? = nil
     /// Optional history for metrics that move within the rolling 24-hour
     /// buffer. Cycle count and health are deliberately left without one because
     /// the ten-second sampler does not add meaningful resolution for them.

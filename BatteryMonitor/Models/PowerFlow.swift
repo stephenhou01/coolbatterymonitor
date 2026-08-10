@@ -1,5 +1,166 @@
 import Foundation
 
+/// Product-level verdict for whether external power is connected.
+///
+/// The raw signals update on different clocks, so keeping only a Bool loses the
+/// information needed to resolve contradictions. The winning source and its
+/// source-aligned timestamp stay attached for tests and technical diagnostics.
+struct PowerConnectionResolution: Equatable {
+    enum State: Equatable {
+        case connected
+        case disconnected
+        case unknown
+    }
+
+    enum Source: Equatable {
+        case externalConnected
+        case inputPower
+        case chargingCurrent
+    }
+
+    let state: State
+    let source: Source?
+    let decidedAt: Date?
+    let hasConflict: Bool
+}
+
+/// One atomic set of raw connection signals read by `BatteryService`.
+struct PowerConnectionInput: Equatable {
+    let externalConnected: Bool?
+    let systemPowerInMilliwatts: Int?
+    let systemPowerInAccumulatorCount: Int64?
+    /// Positive means energy is entering the pack. Negative does not imply that
+    /// the adapter is absent: Macs can discharge the pack while still plugged in.
+    let batteryPowerWatts: Double?
+    let gaugeUpdateTime: Date?
+    let polledAt: Date
+}
+
+/// Reconciles connection signals by their last *real* update rather than by the
+/// ten-second time at which the app happened to read them.
+struct PowerConnectionResolver {
+    private struct Evidence: Equatable {
+        let state: PowerConnectionResolution.State
+        let source: PowerConnectionResolution.Source
+        let updatedAt: Date
+
+        var tiePriority: Int {
+            switch source {
+            case .externalConnected: return 3
+            case .inputPower: return 2
+            case .chargingCurrent: return 1
+            }
+        }
+    }
+
+    /// The same half-watt dead band used for battery direction. It rejects the
+    /// measured 15 mW false-positive SystemPowerIn frame while accepting any
+    /// physically meaningful whole-computer adapter input.
+    static let minimumConnectedPowerWatts = DashboardMetricSnapshot.chargeDirectionDeadBandWatts
+
+    private var lastExternalConnected: Bool?
+    private var externalEvidence: Evidence?
+
+    private var lastSystemPowerInMilliwatts: Int?
+    private var lastSystemPowerInAccumulatorCount: Int64?
+    private var inputPowerEvidence: Evidence?
+
+    private var lastBatteryPowerWatts: Double?
+    private var lastGaugeUpdateTime: Date?
+    private var chargingCurrentEvidence: Evidence?
+
+    mutating func resolve(_ input: PowerConnectionInput) -> PowerConnectionResolution {
+        updateExternalEvidence(input)
+        updateInputPowerEvidence(input)
+        updateChargingCurrentEvidence(input)
+
+        let candidates = [externalEvidence, inputPowerEvidence, chargingCurrentEvidence].compactMap { $0 }
+        let winner = candidates.max { lhs, rhs in
+            if lhs.updatedAt != rhs.updatedAt { return lhs.updatedAt < rhs.updatedAt }
+            return lhs.tiePriority < rhs.tiePriority
+        }
+
+        let currentSignals = [
+            input.externalConnected,
+            connectedIfMeaningfulPower(input.systemPowerInMilliwatts),
+            connectedIfMeaningfulCharge(input.batteryPowerWatts),
+        ].compactMap { $0 }
+
+        return PowerConnectionResolution(
+            state: winner?.state ?? .unknown,
+            source: winner?.source,
+            decidedAt: winner?.updatedAt,
+            hasConflict: currentSignals.contains(true) && currentSignals.contains(false)
+        )
+    }
+
+    private mutating func updateExternalEvidence(_ input: PowerConnectionInput) {
+        guard let value = input.externalConnected else { return }
+        guard lastExternalConnected == nil || lastExternalConnected != value else { return }
+        lastExternalConnected = value
+        externalEvidence = Evidence(
+            state: value ? .connected : .disconnected,
+            source: .externalConnected,
+            updatedAt: input.polledAt
+        )
+    }
+
+    private mutating func updateInputPowerEvidence(_ input: PowerConnectionInput) {
+        let didUpdate: Bool
+        if let count = input.systemPowerInAccumulatorCount {
+            didUpdate = lastSystemPowerInAccumulatorCount == nil
+                || lastSystemPowerInAccumulatorCount != count
+            lastSystemPowerInAccumulatorCount = count
+        } else {
+            didUpdate = lastSystemPowerInMilliwatts == nil
+                || lastSystemPowerInMilliwatts != input.systemPowerInMilliwatts
+        }
+        lastSystemPowerInMilliwatts = input.systemPowerInMilliwatts
+
+        guard didUpdate,
+              connectedIfMeaningfulPower(input.systemPowerInMilliwatts) == true else { return }
+        inputPowerEvidence = Evidence(
+            state: .connected,
+            source: .inputPower,
+            updatedAt: input.polledAt
+        )
+    }
+
+    private mutating func updateChargingCurrentEvidence(_ input: PowerConnectionInput) {
+        let didUpdate: Bool
+        let updatedAt: Date
+        if let gaugeTime = input.gaugeUpdateTime {
+            didUpdate = lastGaugeUpdateTime == nil || lastGaugeUpdateTime != gaugeTime
+            lastGaugeUpdateTime = gaugeTime
+            updatedAt = gaugeTime
+        } else {
+            didUpdate = lastBatteryPowerWatts == nil
+                || lastBatteryPowerWatts != input.batteryPowerWatts
+            updatedAt = input.polledAt
+        }
+        lastBatteryPowerWatts = input.batteryPowerWatts
+
+        guard didUpdate,
+              connectedIfMeaningfulCharge(input.batteryPowerWatts) == true else { return }
+        chargingCurrentEvidence = Evidence(
+            state: .connected,
+            source: .chargingCurrent,
+            updatedAt: updatedAt
+        )
+    }
+
+    private func connectedIfMeaningfulPower(_ milliwatts: Int?) -> Bool? {
+        guard let milliwatts,
+              Double(milliwatts) / 1000.0 > Self.minimumConnectedPowerWatts else { return nil }
+        return true
+    }
+
+    private func connectedIfMeaningfulCharge(_ watts: Double?) -> Bool? {
+        guard let watts, watts > Self.minimumConnectedPowerWatts else { return nil }
+        return true
+    }
+}
+
 /// Who is powering whom, right now.
 ///
 /// ## Why this is not built on `PowerTelemetryData`
@@ -54,6 +215,10 @@ struct PowerFlow: Equatable {
     let macConsumption: Double?
     /// The adapter's rated wattage, for the node label. nil when unplugged.
     let adapterRatedWatts: Int?
+    /// Connection and rating are deliberately independent. AdapterDetails can
+    /// temporarily omit Watts while newer power/current evidence proves that the
+    /// cable is attached.
+    let adapterConnectionState: PowerConnectionResolution.State
     let origin: Origin
 
     /// Below this, a reading is noise rather than a flow: the gauge reports tiny
@@ -62,6 +227,8 @@ struct PowerFlow: Equatable {
     static let minimumMeaningfulWatts = 0.05
 
     static func resolve(_ s: DashboardMetricSnapshot) -> PowerFlow {
+        let connectionState = s.data.powerConnectionResolution?.state
+            ?? (s.data.isOnAC ? .connected : .disconnected)
         let ratedWatts = s.data.chargerWattage > 0 ? s.data.chargerWattage : nil
         let load = max(0, s.currentPowerWatts)
 
@@ -73,13 +240,26 @@ struct PowerFlow: Equatable {
         // whole diagram; and even when the sign is right the pack rail and the
         // system rail disagree by a couple of watts, so the one inbound arrow did
         // not match the number on the Mac node (8.6 W in, 11.1 W consumed).
-        guard s.data.isOnAC else {
+        if connectionState == .unknown {
+            return PowerFlow(
+                adapterToMac: nil,
+                adapterToBattery: nil,
+                batteryToMac: nil,
+                macConsumption: positive(load),
+                adapterRatedWatts: nil,
+                adapterConnectionState: .unknown,
+                origin: .partial
+            )
+        }
+
+        guard connectionState == .connected else {
             return PowerFlow(
                 adapterToMac: nil,
                 adapterToBattery: nil,
                 batteryToMac: positive(load),
                 macConsumption: positive(load),
                 adapterRatedWatts: nil,
+                adapterConnectionState: .disconnected,
                 origin: s.batteryPowerWatts == nil ? .partial : .measured
             )
         }
@@ -93,6 +273,7 @@ struct PowerFlow: Equatable {
                 batteryToMac: nil,
                 macConsumption: positive(load),
                 adapterRatedWatts: ratedWatts,
+                adapterConnectionState: .connected,
                 origin: .partial
             )
         }
@@ -111,6 +292,7 @@ struct PowerFlow: Equatable {
             batteryToMac: positive(discharge),
             macConsumption: positive(load),
             adapterRatedWatts: ratedWatts,
+            adapterConnectionState: .connected,
             origin: .measured
         )
     }

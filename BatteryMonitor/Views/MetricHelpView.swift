@@ -65,6 +65,13 @@ struct MetricTrendChart: View {
     /// `chartXSelection`. nil whenever the pointer is outside the plot.
     @State private var selectedDate: Date?
 
+    private var hoveredPoint: MetricHelpTrendPoint? {
+        if trend.presentation == .stateChanges {
+            return MetricHelpDrawer.stateTrendPoint(trend.points, at: selectedDate)
+        }
+        return MetricHelpDrawer.nearestTrendPoint(trend.points, to: selectedDate)
+    }
+
     var body: some View {
         Chart {
             ForEach(trend.points) { point in
@@ -75,6 +82,7 @@ struct MetricTrendChart: View {
                 )
                 .foregroundStyle(trend.tint)
                 .lineStyle(StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round))
+                .interpolationMethod(trend.presentation == .stateChanges ? .stepStart : .linear)
 
                 if point.quality == .fitted {
                     PointMark(
@@ -95,12 +103,16 @@ struct MetricTrendChart: View {
                     .lineStyle(StrokeStyle(lineWidth: 1, dash: [4, 4]))
             }
 
-            if let hovered = MetricHelpDrawer.nearestTrendPoint(trend.points, to: selectedDate) {
+            if let hovered = hoveredPoint {
                 RuleMark(x: .value("Hovered", hovered.timestamp))
                     .foregroundStyle(trend.tint.opacity(0.5))
                     .lineStyle(StrokeStyle(lineWidth: 1, dash: [3, 3]))
                     .annotation(position: .top, alignment: .leading, spacing: 2, overflowResolution: .init(x: .fit(to: .chart), y: .disabled)) {
-                        Text(MetricHelpDrawer.trendHoverText(hovered, unit: trend.unit))
+                            Text(MetricHelpDrawer.trendHoverText(
+                                hovered,
+                                unit: trend.unit,
+                                fractionDigits: trend.valueFractionDigits
+                            ))
                             .font(.system(size: 9.5, weight: .semibold, design: .monospaced))
                             .foregroundStyle(AppTheme.textPrimary)
                             .monospacedDigit()
@@ -135,7 +147,7 @@ struct MetricTrendChart: View {
                 AxisGridLine().foregroundStyle(AppTheme.contrastOverlay(0.05))
                 AxisValueLabel {
                     if let number = value.as(Double.self) {
-                        Text("\(Int(number.rounded()))\(trend.unit)")
+                        Text("\(trend.formattedValue(number))\(trend.unit)")
                     }
                 }
                 .foregroundStyle(AppTheme.textTertiary)
@@ -165,6 +177,7 @@ struct MetricTrendChart: View {
 struct MetricHelpDrawer: View {
     let content: MetricHelpContent
     let onClose: () -> Void
+    @Environment(\.showSystemFieldNames) private var showSystemFieldNames
     @FocusState private var closeFocused: Bool
     @State private var selectedTrendRange: MetricHelpTrendRange = .tenMinutes
     var body: some View {
@@ -184,7 +197,11 @@ struct MetricHelpDrawer: View {
                         Text(content.title)
                             .font(.system(size: 23, weight: .bold, design: .rounded))
                             .foregroundStyle(AppTheme.textPrimary)
-                        Text(content.summary)
+                        Text(SystemFieldPresentation.explanatoryText(
+                            content.summary,
+                            rawFieldNames: content.rawFields.map(\.name),
+                            showRaw: showSystemFieldNames
+                        ))
                             .font(.system(size: 12.5))
                             .foregroundStyle(AppTheme.textSecondary)
                             .fixedSize(horizontal: false, vertical: true)
@@ -192,7 +209,7 @@ struct MetricHelpDrawer: View {
                     }
 
                     resultBlock
-                    adapterTrendBlock
+                    adapterHistoryBlock
                     trendBlock
                     rawFieldsBlock
                     formulaBlock
@@ -254,8 +271,8 @@ struct MetricHelpDrawer: View {
         return VStack(alignment: .leading, spacing: 9) {
             drawerEyebrow(dashboardText("p.help_current"))
 
-            if let contract = content.powerContract {
-                adapterContractBlock(contract)
+            if let usage = content.adapterUsage {
+                adapterUsageBlock(usage)
             } else if content.comparisonResults.isEmpty {
                 Text(content.result)
                     .font(.system(size: 27, weight: .medium, design: .monospaced))
@@ -275,71 +292,59 @@ struct MetricHelpDrawer: View {
         }
     }
 
-    private func adapterContractBlock(_ contract: MetricPowerContract) -> some View {
+    private func adapterUsageBlock(_ usage: MetricAdapterUsage) -> some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack(spacing: 11) {
-                Image(systemName: contract.isConnected ? "powerplug.fill" : "powerplug")
+                Image(systemName: usage.isConnected ? "powerplug.fill" : "powerplug")
                     .font(.system(size: 18, weight: .semibold))
-                    .foregroundStyle(contract.isConnected ? AppTheme.chargingCyan : AppTheme.textTertiary)
+                    .foregroundStyle(usage.isConnected ? AppTheme.chargingCyan : AppTheme.textTertiary)
                     .frame(width: 40, height: 40)
                     .background(
                         RoundedRectangle(cornerRadius: 11)
-                            .fill((contract.isConnected ? AppTheme.chargingCyan : AppTheme.textTertiary).opacity(0.08))
+                            .fill((usage.isConnected ? AppTheme.chargingCyan : AppTheme.textTertiary).opacity(0.08))
                     )
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(contract.stateTitle)
+                    Text(usage.stateTitle)
                         .font(.system(size: 13, weight: .bold, design: .rounded))
                         .foregroundStyle(AppTheme.textPrimary)
-                    Text(contract.stateDetail)
+                    Text(usage.stateDetail)
                         .font(.system(size: 9.5))
                         .foregroundStyle(AppTheme.textTertiary)
                         .lineLimit(2)
                 }
                 Spacer(minLength: 8)
-                Text(contract.isNegotiated
-                     ? dashboardText("p.adapter_status_ready_badge")
-                     : dashboardText("p.adapter_status_waiting_badge"))
+                Text(dashboardText(usage.isConnected
+                                   ? "p.adapter_in_use_badge"
+                                   : "p.adapter_unplugged_badge"))
                     .font(.system(size: 8, weight: .bold, design: .monospaced))
                     .tracking(0.8)
-                    .foregroundStyle(contract.isNegotiated ? AppTheme.batteryGreen : AppTheme.textTertiary)
+                    .foregroundStyle(usage.isConnected ? AppTheme.batteryGreen : AppTheme.textTertiary)
                     .padding(.horizontal, 8)
                     .padding(.vertical, 5)
-                    .background(Capsule().fill((contract.isNegotiated ? AppTheme.batteryGreen : AppTheme.textTertiary).opacity(0.08)))
+                    .background(Capsule().fill((usage.isConnected ? AppTheme.batteryGreen : AppTheme.textTertiary).opacity(0.08)))
             }
 
             HStack(spacing: 7) {
-                contractMetric(icon: "bolt.circle.fill", label: contract.voltageLabel,
-                               value: contract.voltageText, tint: AppTheme.chargingBlue)
-                equationOperator("×")
-                contractMetric(icon: "waveform.path.ecg", label: contract.currentLabel,
-                               value: contract.currentText, tint: AppTheme.batteryGreen)
-                equationOperator("=")
-                contractMetric(icon: "bolt.fill", label: contract.powerLabel,
-                               value: contract.powerText, tint: AppTheme.batteryYellow)
+                adapterUsageMetric(icon: "powerplug.fill", label: usage.modelLabel,
+                                   value: usage.modelText, tint: AppTheme.chargingCyan)
+                adapterUsageMetric(icon: "bolt.fill", label: usage.powerLabel,
+                                   value: usage.powerText, tint: AppTheme.batteryYellow)
+                adapterUsageMetric(icon: "clock.fill", label: usage.durationLabel,
+                                   value: usage.durationText, tint: AppTheme.accentPurple)
             }
 
-            VStack(alignment: .leading, spacing: 4) {
-                Text(contract.equationText)
-                    .font(.system(size: 13, weight: .semibold, design: .monospaced))
-                    .foregroundStyle(AppTheme.textPrimary)
-                    .textSelection(.enabled)
-                Text(contract.equationNote)
-                    .font(.system(size: 9.5))
-                    .foregroundStyle(AppTheme.textTertiary)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .lineSpacing(2)
-            }
-            .padding(11)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(RoundedRectangle(cornerRadius: 9).fill(AppTheme.chargingCyan.opacity(0.045)))
-            .overlay(RoundedRectangle(cornerRadius: 9).stroke(AppTheme.chargingCyan.opacity(0.13), lineWidth: 1))
+            Text(usage.durationNote)
+                .font(.system(size: 9.5))
+                .foregroundStyle(AppTheme.textTertiary)
+                .fixedSize(horizontal: false, vertical: true)
+                .lineSpacing(2)
         }
         .padding(14)
         .background(RoundedRectangle(cornerRadius: 12).fill(AppTheme.contrastOverlay(0.025)))
         .overlay(RoundedRectangle(cornerRadius: 12).stroke(AppTheme.contrastOverlay(0.08), lineWidth: 1))
     }
 
-    private func contractMetric(icon: String, label: String, value: String, tint: Color) -> some View {
+    private func adapterUsageMetric(icon: String, label: String, value: String, tint: Color) -> some View {
         VStack(alignment: .leading, spacing: 5) {
             Image(systemName: icon)
                 .font(.system(size: 13, weight: .semibold))
@@ -352,7 +357,7 @@ struct MetricHelpDrawer: View {
                 .font(.system(size: 14, weight: .semibold, design: .monospaced))
                 .foregroundStyle(AppTheme.textPrimary)
                 .minimumScaleFactor(0.72)
-                .lineLimit(1)
+                .lineLimit(2)
         }
         .padding(10)
         .frame(maxWidth: .infinity, minHeight: 78, alignment: .topLeading)
@@ -360,30 +365,64 @@ struct MetricHelpDrawer: View {
         .overlay(RoundedRectangle(cornerRadius: 9).stroke(tint.opacity(0.13), lineWidth: 1))
     }
 
-    private func equationOperator(_ value: String) -> some View {
-        Text(value)
-            .font(.system(size: 13, weight: .bold, design: .rounded))
-            .foregroundStyle(AppTheme.textTertiary)
-            .frame(width: 10)
+    @ViewBuilder
+    private var adapterHistoryBlock: some View {
+        if let usage = content.adapterUsage {
+            trendCard(usage.trend)
+            adapterEventsBlock(usage)
+        }
     }
 
-    /// The adapter panel keeps its own trend so the negotiated-ceiling rule line
-    /// stays attached to the contract it belongs to; everything else goes
-    /// through `content.trend`. Both render the same chart.
-    @ViewBuilder
-    private var adapterTrendBlock: some View {
-        if let contract = content.powerContract {
-            trendCard(MetricHelpTrend(
-                title: contract.trendTitle,
-                latestText: contract.trendValue,
-                note: contract.trendNote,
-                unit: "W",
-                tint: AppTheme.chargingCyan,
-                points: contract.trendPoints,
-                ceiling: contract.ceilingWatts,
-                waitingText: dashboardText("p.adapter_trend_waiting")
-            ))
+    private func adapterEventsBlock(_ usage: MetricAdapterUsage) -> some View {
+        VStack(alignment: .leading, spacing: 9) {
+            drawerEyebrow(usage.eventsTitle)
+            if usage.events.isEmpty {
+                Text(usage.emptyEventsText)
+                    .font(.system(size: 10.5))
+                    .foregroundStyle(AppTheme.textTertiary)
+                    .frame(maxWidth: .infinity, minHeight: 52, alignment: .center)
+            } else {
+                ForEach(usage.events) { event in
+                    adapterEventRow(event)
+                }
+            }
         }
+        .padding(13)
+        .background(RoundedRectangle(cornerRadius: 11).fill(AppTheme.contrastOverlay(0.02)))
+        .overlay(RoundedRectangle(cornerRadius: 11).stroke(AppTheme.contrastOverlay(0.07), lineWidth: 1))
+    }
+
+    private func adapterEventRow(_ event: MetricAdapterHistoryEvent) -> some View {
+        let appearance: (icon: String, tint: Color) = switch event.kind {
+        case .observedConnected: ("clock.badge.checkmark", AppTheme.textSecondary)
+        case .connected: ("powerplug.fill", AppTheme.batteryGreen)
+        case .disconnected: ("powerplug", AppTheme.textTertiary)
+        case .changed: ("arrow.triangle.2.circlepath", AppTheme.batteryYellow)
+        }
+        return HStack(alignment: .top, spacing: 10) {
+            Image(systemName: appearance.icon)
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(appearance.tint)
+                .frame(width: 26, height: 26)
+                .background(Circle().fill(appearance.tint.opacity(0.08)))
+
+            VStack(alignment: .leading, spacing: 3) {
+                HStack(alignment: .firstTextBaseline) {
+                    Text(event.title)
+                        .font(.system(size: 10.5, weight: .semibold))
+                        .foregroundStyle(AppTheme.textPrimary)
+                    Spacer(minLength: 8)
+                    Text(MetricFieldFreshness.minuteText(event.timestamp))
+                        .font(.system(size: 9, weight: .medium, design: .monospaced))
+                        .foregroundStyle(AppTheme.textTertiary)
+                }
+                Text(event.detail)
+                    .font(.system(size: 9.5))
+                    .foregroundStyle(AppTheme.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .padding(.vertical, 3)
     }
 
     @ViewBuilder
@@ -400,9 +439,16 @@ struct MetricHelpDrawer: View {
             note: trend.note,
             unit: trend.unit,
             tint: trend.tint,
-            points: selectedTrendRange.chartPoints(from: trend.points),
+            points: selectedTrendRange.chartPoints(
+                from: trend.points,
+                presentation: trend.presentation,
+                preservesSourceSegments: trend.preservesSourceSegments
+            ),
             ceiling: trend.ceiling,
+            valueFractionDigits: trend.valueFractionDigits,
+            preservesSourceSegments: trend.preservesSourceSegments,
             baselineAtZero: trend.baselineAtZero,
+            presentation: trend.presentation,
             waitingText: trend.waitingText
         )
         return VStack(alignment: .leading, spacing: 9) {
@@ -423,9 +469,11 @@ struct MetricHelpDrawer: View {
             .labelsHidden()
             .accessibilityLabel(dashboardText("p.trend_range"))
 
-            Text(selectedTrendRange.samplingSummary)
-                .font(.system(size: 9, weight: .medium, design: .monospaced))
-                .foregroundStyle(AppTheme.textTertiary)
+            if visibleTrend.presentation == .averaged {
+                Text(selectedTrendRange.samplingSummary)
+                    .font(.system(size: 9, weight: .medium, design: .monospaced))
+                    .foregroundStyle(AppTheme.textTertiary)
+            }
 
             if visibleTrend.isPlottable {
                 MetricTrendChart(trend: visibleTrend)
@@ -464,14 +512,40 @@ struct MetricHelpDrawer: View {
         }
     }
 
+    /// A stepped state remains in force until the next event. Hovering at 10:45
+    /// therefore reads the last event at or before 10:45, not whichever endpoint
+    /// is mathematically nearer (which could already be the 11:00 unplug).
+    static func stateTrendPoint(_ points: [MetricHelpTrendPoint], at date: Date?) -> MetricHelpTrendPoint? {
+        guard let date, !points.isEmpty else { return nil }
+        let sorted = points.sorted { $0.timestamp < $1.timestamp }
+        guard let index = sorted.lastIndex(where: { $0.timestamp <= date }) else {
+            return sorted.first
+        }
+        let candidate = sorted[index]
+        if sorted.indices.contains(index + 1) {
+            let next = sorted[index + 1]
+            if next.segmentID != candidate.segmentID,
+               date > candidate.timestamp,
+               date < next.timestamp {
+                return nil
+            }
+        }
+        return candidate
+    }
+
     /// Minute granularity, as asked: these are 10-second samples of values that
     /// mostly republish once a minute, so seconds would imply a precision the
     /// series does not have.
-    static func trendHoverText(_ point: MetricHelpTrendPoint, unit: String = "W") -> String {
+    static func trendHoverText(
+        _ point: MetricHelpTrendPoint,
+        unit: String = "W",
+        fractionDigits: Int = 1
+    ) -> String {
         let fitted = point.quality == .fitted
             ? " · \(dashboardText("p.trend_fitted"))"
             : ""
-        return "\(MetricFieldFreshness.minuteText(point.timestamp)) · \(LNum("%.1f", point.value)) \(unit)\(fitted)"
+        let digits = min(max(fractionDigits, 0), 3)
+        return "\(MetricFieldFreshness.minuteText(point.timestamp)) · \(LNum("%.\(digits)f", point.value)) \(unit)\(fitted)"
     }
 
     private func comparisonResultCard(_ item: MetricHelpResult, primary: Bool) -> some View {
@@ -520,17 +594,23 @@ struct MetricHelpDrawer: View {
     private func rawFieldRow(_ field: MetricRawField, now: Date) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 14) {
             VStack(alignment: .leading, spacing: 4) {
-                Text(field.localizedExplanation)
+                Text(SystemFieldPresentation.explanatoryText(
+                    field.localizedExplanation,
+                    rawFieldNames: content.rawFields.map(\.name),
+                    showRaw: showSystemFieldNames
+                ))
                     .font(.system(size: 11, weight: .semibold))
                     .foregroundStyle(AppTheme.textPrimary)
                     .fixedSize(horizontal: false, vertical: true)
-                Text(field.name)
-                    .font(.system(size: 9, design: .monospaced))
-                    .foregroundStyle(AppTheme.textTertiary)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.68)
-                    .allowsTightening(true)
-                    .textSelection(.enabled)
+                if showSystemFieldNames {
+                    Text(field.name)
+                        .font(.system(size: 9, design: .monospaced))
+                        .foregroundStyle(AppTheme.textTertiary)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.68)
+                        .allowsTightening(true)
+                        .textSelection(.enabled)
+                }
                 if let freshness = MetricFieldFreshness.text(for: field, cardReadAt: content.readAt, now: now) {
                     Text(freshness)
                         .font(.system(size: 9))
@@ -558,17 +638,27 @@ struct MetricHelpDrawer: View {
     private var formulaBlock: some View {
         VStack(alignment: .leading, spacing: 9) {
             drawerEyebrow(dashboardText("p.help_formula"))
-            formulaText(content.formula, tint: AppTheme.accentPurple)
+            formulaText(
+                SystemFieldPresentation.formula(content.formula, showRaw: showSystemFieldNames),
+                tint: AppTheme.accentPurple
+            )
             drawerEyebrow(dashboardText("p.help_substitution"))
                 .padding(.top, 3)
-            formulaText(content.substitution, tint: AppTheme.chargingCyan)
+            formulaText(
+                SystemFieldPresentation.substitution(content.substitution, showRaw: showSystemFieldNames),
+                tint: AppTheme.chargingCyan
+            )
         }
     }
 
     private var sourceBlock: some View {
         VStack(alignment: .leading, spacing: 9) {
             drawerEyebrow(dashboardText("p.help_source"))
-            Text(content.source)
+            Text(SystemFieldPresentation.source(
+                content.source,
+                rawFieldNames: content.rawFields.map(\.name),
+                showRaw: showSystemFieldNames
+            ))
                 .font(.system(size: 11.5))
                 .foregroundStyle(AppTheme.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)

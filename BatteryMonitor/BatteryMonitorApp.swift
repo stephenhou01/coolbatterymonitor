@@ -7,6 +7,8 @@ struct BatteryMonitorApp: App {
     @StateObject private var processService = ProcessMonitorService()
     @State private var appearance = AppearanceSettings.shared
     @State private var menuBarSettings = MenuBarSettings.shared
+    @State private var systemFieldDisplay = SystemFieldDisplaySettings.shared
+    @State private var localization = L10n.shared
     @State private var didStartMonitoring = false
 
     var body: some Scene {
@@ -16,6 +18,8 @@ struct BatteryMonitorApp: App {
                 .environmentObject(processService)
                 .environment(appearance)
                 .environment(menuBarSettings)
+                .environment(systemFieldDisplay)
+                .environment(\.showSystemFieldNames, systemFieldDisplay.showSystemFieldNames)
                 .preferredColorScheme(appearance.mode.colorScheme)
                 .frame(minWidth: DashboardWindowSizing.minimum.width,
                        minHeight: DashboardWindowSizing.minimum.height)
@@ -32,12 +36,15 @@ struct BatteryMonitorApp: App {
                 .environmentObject(processService)
                 .environment(appearance)
                 .environment(menuBarSettings)
+                .environment(systemFieldDisplay)
+                .environment(\.showSystemFieldNames, systemFieldDisplay.showSystemFieldNames)
                 .preferredColorScheme(appearance.mode.colorScheme)
                 .onAppear(perform: startMonitoringIfNeeded)
         } label: {
             MenuBarStatusLabel(data: batteryService.batteryData,
                                secondaryMetric: menuBarSettings.secondaryMetric,
-                               chargeSpeed: batteryService.chargeSpeed)
+                               chargeSpeed: batteryService.chargeSpeed,
+                               languageCode: localization.effectiveCode)
                 .onAppear(perform: startMonitoringIfNeeded)
         }
         .menuBarExtraStyle(.window)

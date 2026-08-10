@@ -41,6 +41,7 @@ struct DashboardDiagnosticsPage: View {
 
 private struct SystemAnomalySummaryCard: View {
     @Environment(\.dashboardDataVersion) private var dataVersion
+    @Environment(\.showSystemFieldNames) private var showSystemFieldNames
     let snapshot: SystemDataSnapshot
     @Binding var selectedHelp: MetricHelpContent?
 
@@ -71,11 +72,20 @@ private struct SystemAnomalySummaryCard: View {
                     .padding(.vertical, 12)
             } else {
                 ForEach(anomalies.prefix(8)) { field in
-                    Button { selectedHelp = field.help } label: {
+                    Button { selectedHelp = field.help(showSystemFieldNames: showSystemFieldNames) } label: {
                         HStack(spacing: 10) {
                             Circle().fill(anomalyColor(field.anomalyLevel)).frame(width: 7, height: 7)
                             VStack(alignment: .leading, spacing: 2) {
-                                Text(field.metadata.path).font(.system(size: 11, weight: .medium, design: .monospaced))
+                                Text(SystemFieldPresentation.fieldLabel(
+                                    rawName: field.metadata.path,
+                                    friendlyName: field.metadata.localizedMeaning,
+                                    showRaw: showSystemFieldNames
+                                ))
+                                .font(.system(
+                                    size: 11,
+                                    weight: .medium,
+                                    design: showSystemFieldNames ? .monospaced : .default
+                                ))
                                 Text(field.anomalyReason).font(.system(size: 9.5)).foregroundStyle(AppTheme.textTertiary).lineLimit(1)
                             }
                             Spacer()
@@ -93,7 +103,7 @@ private struct SystemAnomalySummaryCard: View {
                     // only when this row's panel is the one on screen.
                     .onChange(of: dataVersion) { _, _ in
                         guard selectedHelp?.id == field.helpID else { return }
-                        selectedHelp = field.help
+                        selectedHelp = field.help(showSystemFieldNames: showSystemFieldNames)
                     }
                 }
             }

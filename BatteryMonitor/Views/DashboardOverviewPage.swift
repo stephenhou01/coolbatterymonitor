@@ -1,7 +1,22 @@
 import SwiftUI
 
+enum DashboardOverviewMetric: String, CaseIterable, Identifiable, Hashable {
+    case currentPower
+    case adapterPower
+    case adapterOutputPower
+    case chargingPower
+    case batteryLevel
+    case dischargeRate
+    case temperature
+    case cycles
+    case health
+
+    var id: Self { self }
+}
+
 struct DashboardOverviewPage: View {
     @EnvironmentObject private var batteryService: BatteryService
+    @Environment(\.showSystemFieldNames) private var showSystemFieldNames
     @Binding var selectedHelp: MetricHelpContent?
 
     private var data: BatteryData { batteryService.batteryData }
@@ -21,7 +36,7 @@ struct DashboardOverviewPage: View {
             VStack(spacing: 22) {
                 DashboardPageHeader(
                     title: L("app.title"),
-                    subtitle: data.modelIdentifier.isEmpty ? L("app.subtitle") : data.modelIdentifier,
+                    subtitle: L("app.subtitle"),
                     trailing: HStack(spacing: 10) {
                         LanguageSelectionMenu()
                         AppearanceModePicker()
@@ -140,7 +155,7 @@ struct DashboardOverviewPage: View {
         let color = AppTheme.chargingCyan
         return VStack(alignment: .leading, spacing: 3) {
             HStack(spacing: 5) {
-                Image(systemName: "apple.logo")
+                Image(systemName: "clock")
                     .font(.system(size: 9.5, weight: .semibold))
                     .foregroundStyle(color)
                 Text(dashboardText("p.runtime_system_label"))
@@ -394,39 +409,53 @@ struct DashboardOverviewPage: View {
     }
 
     private var metricRail: some View {
-        // ViewThatFits builds both candidates, so the grid is constructed twice.
-        // Building the snapshot once here means 2 rebuilds instead of ~26: each
-        // of the seven cards used to re-read `snapshot` for its value and again
-        // for its help sheet.
+        // Nine cards form a stable 3 × 3 system at every supported window size.
+        // Building the snapshot once here also keeps every value and help drawer
+        // on the same poll.
         let s = snapshot
-        return ViewThatFits(in: .horizontal) {
-            metricGrid(s, columnCount: 7)
-                .frame(minWidth: 760)
-            metricGrid(s, columnCount: 4)
-        }
+        return metricGrid(s)
         .padding(.vertical, 18)
         .background(RoundedRectangle(cornerRadius: 15).fill(AppTheme.cardBackground))
         .overlay(RoundedRectangle(cornerRadius: 15).stroke(AppTheme.cardBorder))
     }
 
-    private func metricGrid(_ s: DashboardMetricSnapshot, columnCount: Int) -> some View {
-        // Last ten minutes at our 10 s poll. Sliced once for all four trend lines
-        // rather than per card, which ViewThatFits would have doubled.
+    private func metricGrid(_ s: DashboardMetricSnapshot) -> some View {
+        // Last ten minutes at our 10 s poll. Sliced once for all card sparklines.
         let recent = Array(s.realtimeData.suffix(60))
+        let recentDischargeRates = Array(batteryService.dischargeRateHistory.suffix(60))
         let stamp = s.rawFieldReadAt
-        return LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 0), count: columnCount), spacing: 0) {
+        return LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 0), count: 3), spacing: 0) {
+            ForEach(DashboardOverviewMetric.allCases) { metric in
+                metricCard(metric, snapshot: s, recent: recent,
+                           recentDischargeRates: recentDischargeRates, stamp: stamp)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func metricCard(
+        _ metric: DashboardOverviewMetric,
+        snapshot s: DashboardMetricSnapshot,
+        recent: [RealtimeDataPoint],
+        recentDischargeRates: [BatteryDischargeRatePoint],
+        stamp: MetricReadStamp
+    ) -> some View {
+        switch metric {
+        case .currentPower:
             overviewMetric(.power, MenuBarMetric.power.title,
                            LNum("%.1f W", s.currentPowerWatts), AppTheme.chargingBlue,
                            dashboardText("shell.power_hint"),
                            field: "BatteryData.SystemPower", cadence: .gauge, stamp: stamp,
                            series: recent.map(\.power),
                            help: { DashboardHelp.power(s) })
+        case .adapterPower:
             overviewMetric(.adapter, dashboardText("shell.adapter"),
                            "\(data.chargerWattage) W", AppTheme.textSecondary,
                            data.isOnAC ? dashboardText("shell.adapter_connected") : dashboardText("shell.not_connected"),
                            // A rating negotiated once at plug-in, not a measurement.
                            field: "AdapterDetails.Watts", cadence: .onPlug, stamp: stamp,
                            help: { DashboardHelp.adapterPower(s) })
+        case .adapterOutputPower:
             overviewMetric(.adapterOutput, dashboardText("shell.adapter_output_power"),
                            s.adapterOutputPowerWatts.map { LNum("%.1f W", $0) } ?? "—",
                            AppTheme.chargingCyan,
@@ -439,24 +468,50 @@ struct DashboardOverviewPage: View {
                                return max(0, point.power) + max(0, point.amperage / 1000 * point.voltage)
                            },
                            help: { DashboardHelp.adapterOutputPower(s) })
+        case .chargingPower:
             overviewMetric(.charging, dashboardText("shell.charge_power"),
                            chargingPowerText(s), AppTheme.batteryGreen,
                            data.isCharging ? dashboardText("shell.charging") : dashboardText("shell.not_charging"),
                            field: "Voltage × Amperage", cadence: .gauge, stamp: stamp,
                            series: recent.map { max(0, $0.amperage) / 1000 * $0.voltage },
                            help: { DashboardHelp.chargingPower(s) })
+        case .batteryLevel:
+            overviewMetric(.stateOfCharge, dashboardText("shell.battery_level"),
+                           presentation.percentText, AppTheme.batteryGreen,
+                           dashboardText("p.battery_level_hint"),
+                           field: "CurrentCapacity", cadence: .gauge, stamp: stamp,
+                           series: recent.map { Double($0.percent) },
+                           help: { DashboardHelp.stateOfCharge(s) })
+        case .dischargeRate:
+            overviewMetric(.usedCapacity, dashboardText("shell.discharge_rate"),
+                           dischargeRateText, AppTheme.chargingCyan,
+                           DashboardHelp.dischargeStateText(batteryService.dischargeRateState),
+                           field: "ΔAppleRawCurrentCapacity ÷ AppleRawMaxCapacity",
+                           cadence: .gauge, stamp: stamp,
+                           series: recentDischargeRates.map(\.percentPerMinute),
+                           sparklineMinimumRange: 0.01,
+                           help: {
+                               DashboardHelp.dischargeRate(
+                                   s,
+                                   state: batteryService.dischargeRateState,
+                                   history: batteryService.dischargeRateHistory
+                               )
+                           })
+        case .temperature:
             overviewMetric(.temperature, MenuBarMetric.temperature.title,
                            LNum("%.1f ℃", data.temperatureCelsius), AppTheme.textSecondary,
                            dashboardText("shell.temp_range"),
                            field: "Temperature", cadence: .gauge, stamp: stamp,
                            series: recent.map(\.temperature),
                            help: { DashboardHelp.temperature(s) })
+        case .cycles:
             overviewMetric(.cycles, MenuBarMetric.cycles.title, "\(data.cycleCount)", AppTheme.accentPurple,
                            dashboardText("shell.cycle_reference"),
                            // Re-read on the gauge's beat like everything else; it
                            // just rarely moves. Saying "constant" here would be a lie.
                            field: "CycleCount", cadence: .gauge, stamp: stamp,
                            help: { DashboardHelp.cycleCount(s) })
+        case .health:
             overviewMetric(.health, MenuBarMetric.health.title,
                            LNum("%.1f%%", s.healthPercent), AppTheme.batteryGreen,
                            healthLabel,
@@ -468,6 +523,11 @@ struct DashboardOverviewPage: View {
 
     private func chargingPowerText(_ s: DashboardMetricSnapshot) -> String {
         s.chargingPowerText
+    }
+
+    private var dischargeRateText: String {
+        guard let point = batteryService.dischargeRateState.measuredPoint else { return "—" }
+        return LNum("%.2f %%/min", point.percentPerMinute)
     }
 
     private func overviewMetric(
@@ -484,9 +544,9 @@ struct DashboardOverviewPage: View {
         /// Recent samples for the trend line. Empty means no series exists for
         /// this metric — a rated wattage has nothing to plot.
         series: [Double] = [],
-        /// Built on tap: the rail holds seven of these and ViewThatFits renders
-        /// it twice, so eager construction meant fourteen unused help sheets per
-        /// redraw.
+        sparklineMinimumRange: Double = MetricSparkline.minimumRange,
+        /// Built on tap: the rail holds nine of these, so eager construction
+        /// would create nine unused help sheets per redraw.
         help: @escaping () -> MetricHelpContent
     ) -> some View {
         VStack(spacing: 7) {
@@ -498,7 +558,7 @@ struct DashboardOverviewPage: View {
                 .minimumScaleFactor(0.82)
                 .multilineTextAlignment(.center)
             // The trend sits behind the value instead of under it: a chart row of
-            // its own would add its height to all seven columns.
+            // its own would add its height to every grid cell.
             Text(value)
                 .font(.system(size: 20, weight: .medium, design: .rounded))
                 .foregroundStyle(AppTheme.textPrimary)
@@ -506,7 +566,11 @@ struct DashboardOverviewPage: View {
                 .lineLimit(1)
                 .frame(maxWidth: .infinity, minHeight: 30)
                 .background(alignment: .bottom) {
-                    MetricSparkline(values: series, tint: color)
+                    MetricSparkline(
+                        values: series,
+                        tint: color,
+                        minimumVisibleRange: sparklineMinimumRange
+                    )
                         .frame(height: 26)
                         .padding(.horizontal, 2)
                 }
@@ -518,11 +582,15 @@ struct DashboardOverviewPage: View {
 
             Spacer(minLength: 0)
 
-            // Fixed height so all seven footers share a baseline regardless of
+            // Fixed height so all nine footers share a baseline regardless of
             // how many lines each cadence sentence needs.
             VStack(spacing: 2) {
-                Text(field)
-                    .font(.system(size: 8, design: .monospaced))
+                Text(SystemFieldPresentation.fieldLabel(
+                    rawName: field,
+                    friendlyName: dashboardText("p.system_field_parameter_alias"),
+                    showRaw: showSystemFieldNames
+                ))
+                    .font(.system(size: 8, design: showSystemFieldNames ? .monospaced : .default))
                     .foregroundStyle(AppTheme.textTertiary.opacity(0.75))
                     .lineLimit(1)
                     .minimumScaleFactor(0.7)

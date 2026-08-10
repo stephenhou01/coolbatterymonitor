@@ -236,6 +236,7 @@ extension BatteryService {
                 ?? 0
             d.adapterEfficiencyLoss = integer(pt["AdapterEfficiencyLoss"]) ?? 0
             d.accumulatedSystemLoad = integer64(pt["AccumulatedSystemLoad"])
+            d.systemPowerInAccumulatorCount = integer64(pt["SystemPowerInAccumulatorCount"])
             d.systemLoadAccumulatorCount = integer64(pt["SystemLoadAccumulatorCount"])
             d.accumulatedWallEnergy = integer(pt["AccumulatedWallEnergyEstimate"]) ?? 0
         }

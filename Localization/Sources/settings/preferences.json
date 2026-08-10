@@ -151,6 +151,30 @@
       "fr": "Contexte d'activité CPU",
       "it": "Attività CPU di riferimento",
       "pt": "Contexto de atividade da CPU"
+    },
+    "settings.system_field_names": {
+      "en": "Show system field names",
+      "zh-Hans": "显示系统字段名称",
+      "zh-Hant": "顯示系統欄位名稱",
+      "ja": "システムフィールド名を表示",
+      "ko": "시스템 필드 이름 표시",
+      "de": "Systemfeldnamen anzeigen",
+      "es": "Mostrar nombres de campos del sistema",
+      "fr": "Afficher les noms des champs système",
+      "it": "Mostra i nomi dei campi di sistema",
+      "pt": "Mostrar nomes dos campos do sistema"
+    },
+    "settings.system_field_names_note": {
+      "en": "Show low-level field paths, source names, and raw formulas.",
+      "zh-Hans": "开启后显示底层字段路径、数据源名称和原始公式。",
+      "zh-Hant": "開啟後顯示底層欄位路徑、資料來源名稱和原始公式。",
+      "ja": "オンにすると、低レベルのフィールドパス、データソース名、生の数式を表示します。",
+      "ko": "켜면 하위 수준 필드 경로, 데이터 원본 이름 및 원시 수식을 표시합니다.",
+      "de": "Zeigt technische Feldpfade, Quellennamen und Rohformeln.",
+      "es": "Muestra rutas de campos de bajo nivel, nombres de origen y fórmulas sin procesar.",
+      "fr": "Affiche les chemins de champs techniques, les noms des sources et les formules brutes.",
+      "it": "Mostra percorsi dei campi di basso livello, nomi delle fonti e formule non elaborate.",
+      "pt": "Mostra caminhos de campos de baixo nível, nomes de fontes e fórmulas brutas."
     }
   }
 }

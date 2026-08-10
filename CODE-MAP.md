@@ -27,16 +27,17 @@ rg -n 'TypeName|memberName' BatteryMonitor QATests/TestKit
 
 | 文件 | 稳定职责 |
 |---|---|
-| `BatteryMonitor/Models/BatteryData.swift` | `BatteryData` 主快照、`ChargingSession`、10 秒 `RealtimeDataPoint`、状态枚举 |
+| `BatteryMonitor/Models/BatteryData.swift` | `BatteryData` 主快照、`ChargingSession`、10 秒 `RealtimeDataPoint`（含接电状态、额定功率与适配器描述）、状态枚举 |
 | `BatteryMonitor/Models/BatteryHardwareDetail.swift` | IOKit 原始字段解析结果、`presentRawFields`、系统/裸健康度与硬件派生 |
 | `BatteryMonitor/Models/BatteryModelSpecification.swift` | 机型到设计能量、公开续航基准的查表 |
 | `BatteryMonitor/Models/ChargeSpeedEstimate.swift` | 充电速度：实测窗口优先、功率推算兜底、剩余空间与充满时间钳位 |
+| `BatteryMonitor/Models/BatteryDischargeRate.swift` | 容量放电速度：当前 FCC 统一换算、约五分钟实测窗口、放电分段与最近 24 小时派生点 |
 | `BatteryMonitor/Models/DashboardMetricSnapshot.swift` | 全看板共享的单快照无状态派生：功率、充电电流、容量拆解、三套续航 |
 | `BatteryMonitor/Models/PowerFlow.swift` | 适配器、电池、整机三条能量边及来源诚实性 |
 | `BatteryMonitor/Models/ProcessInfo.swift` | 进程、聚合应用、CPU 历史的数据结构 |
 | `BatteryMonitor/Models/RuntimeSample.swift` | 剩余时间样本有效性与 56 秒去重 |
 | `BatteryMonitor/Models/SystemDataSnapshot.swift` | 四层核验台的数据结构、本地化字段元数据、默认有用筛选与单位转换 |
-| `BatteryMonitor/Models/TelemetryHistoryArchive.swift` | 实时点合并、固定桶、缺口分段和图表历史保留 |
+| `BatteryMonitor/Models/TelemetryHistoryArchive.swift` | 实时点合并、固定桶、缺口分段、图表历史保留，以及 `AdapterUsageHistory` 的插拔/规格事件与当前连接区间 |
 
 ### 容易混淆的数值口径
 
@@ -49,7 +50,7 @@ rg -n 'TypeName|memberName' BatteryMonitor QATests/TestKit
 | 文件 | 稳定职责 |
 |---|---|
 | `BatteryMonitor/Services/AppearanceSettings.swift` | 浅色/深色选择；旧 `system` 偏好迁移 |
-| `BatteryMonitor/Services/BatteryService.swift` | 主轮询、实时环形缓冲、充电速度、会话、续航/遥测历史与洞察调度 |
+| `BatteryMonitor/Services/BatteryService.swift` | 主轮询、实时环形缓冲、充电速度、容量放电速度状态/趋势、会话、续航/遥测历史与洞察调度 |
 | `BatteryMonitor/Services/BatteryService+Hardware.swift` | IOKit、IOPowerSources、AppleSmartBattery 实际读取与字段解码 |
 | `BatteryMonitor/Services/InsightEngine.swift` | 健康、习惯、配件与功耗的消费者洞察和评分 |
 | `BatteryMonitor/Services/Localization.swift` | `L()`、`LNum()`、`L10n`、内置包与外部逐 key 覆盖 |
@@ -59,6 +60,7 @@ rg -n 'TypeName|memberName' BatteryMonitor QATests/TestKit
 | `BatteryMonitor/Services/SOCHistory.swift` | 90 天每日电量快照持久化 |
 | `BatteryMonitor/Services/SystemCPULoad.swift` | 整机 CPU 与可见进程负载口径 |
 | `BatteryMonitor/Services/SystemDataCollector.swift` | 四层证据采集、464 字段 catalog 合并和异常判定 |
+| `BatteryMonitor/Services/SystemFieldDisplaySettings.swift` | 系统字段名称显示偏好、`UserDefaults` 持久化与统一纯展示转换 |
 
 ### 刷新节奏
 
@@ -77,7 +79,7 @@ rg -n 'TypeName|memberName' BatteryMonitor QATests/TestKit
 |---|---|
 | `BatteryMonitor/Views/ContentView.swift` | 窗口根视图、页面路由、帮助抽屉和外观桥接 |
 | `BatteryMonitor/Views/DashboardShellView.swift` | 侧边栏、页面头、语言/外观选择器、`BatteryPowerState` |
-| `BatteryMonitor/Views/DashboardOverviewPage.swift` | 电量、三套续航、能量流、电池状态、七指标和状态横幅 |
+| `BatteryMonitor/Views/DashboardOverviewPage.swift` | 电量、三套续航、能量流、电池状态、固定 3×3 九指标和状态横幅 |
 | `BatteryMonitor/Views/DashboardTechnicalPage.swift` | 技术参数页外壳 |
 | `BatteryMonitor/Views/FinalDashboardView.swift` | 技术参数页九个 section 的装配与共用卡片样式 |
 | `BatteryMonitor/Views/DashboardTrendsPage.swift` | 实时趋势、续航历史、进程排行和充放电历史 |
@@ -112,7 +114,7 @@ rg -n 'TypeName|memberName' BatteryMonitor QATests/TestKit
 | `BatteryMonitor/Views/DashboardHelp+Power.swift` | 当前功率、适配器额定/输出、充电功率帮助 |
 | `BatteryMonitor/Views/DashboardHelp+Capacity.swift` | 电量、健康、循环、温度、容量、电芯、内阻、电压帮助 |
 | `BatteryMonitor/Views/DashboardHelp+Runtime.swift` | 三套续航、公开基准和历史帮助 |
-| `BatteryMonitor/Views/MetricHelpContent.swift` | 帮助结果、对比、趋势和 PD 合约的数据结构 |
+| `BatteryMonitor/Views/MetricHelpContent.swift` | 帮助结果、对比、趋势精度、趋势分段和 PD 合约的数据结构 |
 | `BatteryMonitor/Views/MetricHelpModels.swift` | 原始字段、读取时刻、更新分类和新鲜度 |
 | `BatteryMonitor/Views/MetricHelpView.swift` | 帮助按钮、抽屉、趋势图与本地化渲染 |
 
@@ -124,7 +126,7 @@ rg -n 'TypeName|memberName' BatteryMonitor QATests/TestKit
 | `BatteryMonitor/Views/ProcessListView.swift` | 应用聚合列表、CPU 小趋势与刷新 |
 | `BatteryMonitor/Views/HistoryChartView.swift` | 充放电会话柱图和明细 |
 | `BatteryMonitor/Views/InsightCards.swift` | 健康、习惯、配件、功耗四类卡片 |
-| `BatteryMonitor/Views/MetricSparkline.swift` | 无坐标轴迷你趋势线 |
+| `BatteryMonitor/Views/MetricSparkline.swift` | 无坐标轴迷你趋势线及每指标可配最小量程 |
 | `BatteryMonitor/Views/BatteryGaugeView.swift` | **无生产引用**的旧圆形表盘；修改前先确认 |
 | `BatteryMonitor/Views/HardwareDetailView.swift` | 旧界面无生产引用，但 `HardwareDetailView.build` 仍被 Insight TestKit 使用 |
 

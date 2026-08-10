@@ -67,42 +67,32 @@ extension DashboardHelp {
             detail.adapterDescription,
             hasPD: !detail.usbHvcMenu.isEmpty || negotiated
         )
-        let stateTitle: String
-        let stateDetail: String
-        if !connected {
-            stateTitle = dashboardText("p.adapter_status_disconnected")
-            stateDetail = dashboardText("p.adapter_status_disconnected_note")
-        } else if negotiated {
-            stateTitle = dashboardText("p.adapter_status_negotiated")
-            stateDetail = "\(adapterType) · \(LNum("%.1f V", voltage ?? 0)) / \(LNum("%.2f A", current ?? 0))"
-        } else {
-            stateTitle = dashboardText("p.adapter_status_waiting")
-            stateDetail = adapterType
-        }
 
-        let equation = if let voltage, let current, let calculatedWatts {
-            "\(LNum("%.1f V", voltage)) × \(LNum("%.2f A", current)) = \(LNum("%.1f W", calculatedWatts))"
-        } else {
-            dashboardText("p.adapter_equation_waiting")
+        let usageHistory = AdapterUsageHistory.summarize(
+            points: s.trendRealtimeData,
+            currentIsConnected: connected,
+            currentRatedPower: rawWatts.map(Double.init) ?? calculatedWatts,
+            currentDescription: detail.adapterDescription,
+            now: s.data.lastUpdated
+        )
+        let currentModel = usageHistory.currentDescription.map {
+            InsightEngine.localizedAdapterType($0, hasPD: $0.lowercased().contains("pd"))
+        } ?? (connected ? adapterType : "—")
+        let currentPower = usageHistory.currentRatedPower ?? rawWatts.map(Double.init) ?? calculatedWatts
+        let currentPowerText = currentPower.map { adapterPowerText($0) } ?? "—"
+        let duration = adapterDuration(
+            since: usageHistory.connectedSince,
+            now: s.data.lastUpdated,
+            isMinimum: !usageHistory.connectedSinceIsKnown
+        )
+        let historyEvents = usageHistory.events.suffix(6).reversed().map(adapterHistoryEvent)
+        let ratedTrendPoints = usageHistory.statePoints.map {
+            MetricHelpTrendPoint(
+                timestamp: $0.timestamp,
+                value: $0.ratedPower,
+                segmentID: $0.segmentID
+            )
         }
-        let equationNote: String
-        if let calculatedWatts, watts > 0 {
-            let tolerance = max(1.0, Double(watts) * 0.03)
-            equationNote = abs(calculatedWatts - Double(watts)) <= tolerance
-                ? dashboardText("p.adapter_contract_match")
-                : dashboardText("p.adapter_contract_diff")
-        } else {
-            equationNote = dashboardText("p.adapter_contract_partial")
-        }
-
-        // Derived from Mac load + charge into the battery, not from
-        // SystemPowerIn. The old series dropped every sample where SystemPowerIn
-        // read 0 — and that field is measured going to 0 while plugged in and
-        // drawing power, so the whole chart vanished for minutes at a time.
-        let inputTrendPoints = trendPoints(s) { adapterOutputWatts($0) }
-        let currentInput = connected
-            ? (s.adapterOutputPowerWatts ?? inputTrendPoints.last?.value)
-            : nil
         return content(
             id: "power.adapter",
             title: dashboardText("p.adapter_status_title"),
@@ -128,31 +118,120 @@ extension DashboardHelp {
                 field("AdapterDetails.Description", detail.adapterDescription, "", "",
                       updateClass: .eventDriven, readAt: .ourRead(s.data.lastUpdated)),
             ],
-            formula: "voltageV = AdapterVoltage ÷ 1000\ncurrentA = Current ÷ 1000\nnegotiatedPowerW = voltageV × currentA\nactualOutputW = macLoadW + max(batteryPowerW, 0)",
-            substitution: "\(optional(rawVoltage)) ÷ 1000 = \(f(voltage)) V\n\(optional(rawCurrent)) ÷ 1000 = \(f(current)) A\n\(f(voltage)) × \(f(current)) = \(f(calculatedWatts)) W\n\(f(s.currentPowerWatts)) + \(f(max(0, s.batteryPowerWatts ?? 0))) = \(f(currentInput)) W\nSystemPowerIn (reference only): \(optional(rawSystemPowerIn)) mW",
+            formula: "ratedPowerW = AdapterDetails.Watts\nvoltageV = AdapterVoltage ÷ 1000\ncurrentA = Current ÷ 1000\nnegotiatedPowerW = voltageV × currentA",
+            substitution: "AdapterDetails.Watts = \(optional(rawWatts)) W\n\(optional(rawVoltage)) ÷ 1000 = \(f(voltage)) V\n\(optional(rawCurrent)) ÷ 1000 = \(f(current)) A\n\(f(voltage)) × \(f(current)) = \(f(calculatedWatts)) W",
             source: dashboardText(
                 "p.help_source_adapter_power"
             ),
             readAt: s.rawFieldReadAt,
-            powerContract: MetricPowerContract(
-                stateTitle: stateTitle,
-                stateDetail: stateDetail,
-                isConnected: connected,
-                isNegotiated: negotiated,
-                voltageLabel: dashboardText("p.adapter_voltage"),
-                voltageText: voltage.map { LNum("%.1f V", $0) } ?? "—",
-                currentLabel: dashboardText("p.adapter_current"),
-                currentText: current.map { LNum("%.2f A", $0) } ?? "—",
+            adapterUsage: MetricAdapterUsage(
+                stateTitle: dashboardText(
+                    usageHistory.isConnected
+                        ? "p.adapter_status_connected"
+                        : "p.adapter_status_disconnected"
+                ),
+                stateDetail: usageHistory.isConnected
+                    ? dashboardText("p.adapter_status_connected_note")
+                    : dashboardText("p.adapter_status_disconnected_note"),
+                isConnected: usageHistory.isConnected,
+                modelLabel: dashboardText("p.adapter_model"),
+                modelText: usageHistory.isConnected ? currentModel : "—",
                 powerLabel: dashboardText("p.adapter_rated_power"),
-                powerText: displayedWatts,
-                equationText: equation,
-                equationNote: equationNote,
-                trendTitle: dashboardText("p.adapter_input_trend"),
-                trendValue: currentInput.map { LNum("%.1f W", $0) } ?? "—",
-                trendNote: dashboardText("p.adapter_input_trend_note"),
-                trendPoints: inputTrendPoints,
-                ceilingWatts: watts > 0 ? Double(watts) : calculatedWatts
+                powerText: usageHistory.isConnected ? currentPowerText : "—",
+                durationLabel: dashboardText("p.adapter_current_duration"),
+                durationText: usageHistory.isConnected ? duration.text : "—",
+                durationNote: usageHistory.isConnected
+                    ? duration.note
+                    : dashboardText("p.adapter_no_active_session"),
+                trend: MetricHelpTrend(
+                    title: dashboardText("p.adapter_history_trend"),
+                    latestText: usageHistory.isConnected ? currentPowerText : "0 W",
+                    note: dashboardText("p.adapter_history_trend_note"),
+                    unit: "W",
+                    tint: AppTheme.batteryYellow,
+                    points: ratedTrendPoints,
+                    presentation: .stateChanges,
+                    waitingText: dashboardText("p.adapter_history_waiting")
+                ),
+                eventsTitle: dashboardText("p.adapter_recent_events"),
+                events: historyEvents,
+                emptyEventsText: dashboardText("p.adapter_events_empty")
             )
+        )
+    }
+
+    private static func adapterPowerText(_ watts: Double) -> String {
+        abs(watts.rounded() - watts) < 0.05
+            ? "\(Int(watts.rounded())) W"
+            : LNum("%.1f W", watts)
+    }
+
+    private static func adapterDuration(
+        since: Date?,
+        now: Date,
+        isMinimum: Bool
+    ) -> (text: String, note: String) {
+        guard let since else {
+            return ("—", "")
+        }
+        let seconds = max(0, Int(now.timeIntervalSince(since)))
+        let value = MetricFieldFreshness.ageText(seconds: seconds)
+        if isMinimum {
+            return (
+                "≥ \(value)",
+                dashboardText("p.adapter_duration_minimum_note")
+            )
+        }
+        return (
+            value,
+            dashboardText(
+                "p.adapter_connected_since",
+                replacements: ["time": MetricFieldFreshness.minuteText(since)]
+            )
+        )
+    }
+
+    private static func adapterHistoryEvent(_ event: AdapterUsageEvent) -> MetricAdapterHistoryEvent {
+        let model = event.adapterDescription.map {
+            InsightEngine.localizedAdapterType($0, hasPD: $0.lowercased().contains("pd"))
+        }
+        let currentIdentity = [event.ratedPower.map(adapterPowerText), model]
+            .compactMap { $0 }
+            .joined(separator: " · ")
+        let previousIdentity = event.previousRatedPower.map(adapterPowerText)
+            ?? "—"
+        let duration = event.previousDuration.map {
+            adapterDuration(since: event.timestamp.addingTimeInterval(-$0),
+                            now: event.timestamp,
+                            isMinimum: event.previousDurationIsMinimum).text
+        }
+        let usedFor = duration.map {
+            dashboardText("p.adapter_event_used_for", replacements: ["duration": $0])
+        }
+
+        let titleKey: String
+        let detail: String
+        switch event.kind {
+        case .observedConnected:
+            titleKey = "p.adapter_event_observed_connected"
+            detail = currentIdentity.isEmpty ? "—" : currentIdentity
+        case .connected:
+            titleKey = "p.adapter_event_connected"
+            detail = currentIdentity.isEmpty ? "—" : currentIdentity
+        case .disconnected:
+            titleKey = "p.adapter_event_disconnected"
+            detail = [previousIdentity, model, usedFor].compactMap { $0 }.joined(separator: " · ")
+        case .changed:
+            titleKey = "p.adapter_event_changed"
+            let change = "\(previousIdentity) → \(event.ratedPower.map(adapterPowerText) ?? "—")"
+            detail = [change, model, usedFor].compactMap { $0 }.joined(separator: " · ")
+        }
+        return MetricAdapterHistoryEvent(
+            id: event.id,
+            kind: event.kind,
+            timestamp: event.timestamp,
+            title: dashboardText(titleKey),
+            detail: detail
         )
     }
 

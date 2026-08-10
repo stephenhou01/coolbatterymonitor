@@ -76,7 +76,7 @@ enum DashboardHelp {
         source: String,
         readAt: MetricReadStamp? = nil,
         results: [MetricHelpResult] = [],
-        powerContract: MetricPowerContract? = nil,
+        adapterUsage: MetricAdapterUsage? = nil,
         trend: MetricHelpTrend? = nil
     ) -> MetricHelpContent {
         MetricHelpContent(
@@ -90,7 +90,7 @@ enum DashboardHelp {
             source: source,
             readAt: readAt,
             comparisonResults: results,
-            powerContract: powerContract,
+            adapterUsage: adapterUsage,
             trend: trend
         )
     }

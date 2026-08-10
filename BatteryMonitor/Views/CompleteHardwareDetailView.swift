@@ -23,10 +23,22 @@ struct CompleteHardwareMetric: Identifiable {
     /// the gauge's own publish moment or merely our poll.
     var readAt: MetricReadStamp? = nil
 
-    var searchableText: String {
-        [field, value, unit, meaning, referenceRange, usage, note]
-            .joined(separator: " ")
-            .localizedLowercase
+    func searchableText(showSystemFieldNames: Bool) -> String {
+        let visibleDetail = SystemFieldPresentation.detail(
+            meaning: meaning,
+            note: note,
+            rawFieldNames: [field] + rawFields.map(\.name)
+        )
+        let visibleLabel = SystemFieldPresentation.fieldLabel(
+            rawName: field,
+            friendlyName: meaning,
+            showRaw: showSystemFieldNames
+        )
+        return SystemFieldPresentation.searchableText(
+            rawName: field,
+            visibleParts: [value, unit, visibleLabel, referenceRange, usage, visibleDetail],
+            showRaw: showSystemFieldNames
+        )
     }
 
     var help: MetricHelpContent {
@@ -67,6 +79,7 @@ struct CompleteHardwareGroup: Identifiable {
 struct CompleteHardwareDetailView: View {
     let data: BatteryData
     @Binding var selectedHelp: MetricHelpContent?
+    @Environment(\.showSystemFieldNames) private var showSystemFieldNames
 
     @State private var expanded = false
     @State private var searchText = ""
@@ -86,7 +99,7 @@ struct CompleteHardwareDetailView: View {
         guard !query.isEmpty else { return groups }
         return groups.compactMap { group in
             let metrics = group.metrics.filter {
-                $0.searchableText.contains(query)
+                $0.searchableText(showSystemFieldNames: showSystemFieldNames).contains(query)
                     || group.title.localizedLowercase.contains(query)
                     || group.summary.localizedLowercase.contains(query)
             }
@@ -225,7 +238,7 @@ struct CompleteHardwareDetailView: View {
 
     private var wideHeader: some View {
         HStack(spacing: 9) {
-            headerCell(L("hw.field"), width: 232)
+            headerCell(showSystemFieldNames ? L("hw.field") : hardwareText("p.system_data_metric"), width: 232)
             headerCell(L("hw.value"), width: 145)
             headerCell(L("hw.unit"), width: 86)
             headerCell(L("hw.meaning"), width: nil)
@@ -294,8 +307,12 @@ struct CompleteHardwareDetailView: View {
 
     private func metricRow(_ metric: CompleteHardwareMetric, alternating: Bool) -> some View {
         HStack(spacing: 9) {
-            Text(metric.field)
-                .font(.system(size: 9.5, design: .monospaced))
+            Text(SystemFieldPresentation.fieldLabel(
+                rawName: metric.field,
+                friendlyName: metric.meaning,
+                showRaw: showSystemFieldNames
+            ))
+                .font(.system(size: 9.5, design: showSystemFieldNames ? .monospaced : .default))
                 .foregroundStyle(AppTheme.textSecondary)
                 .textSelection(.enabled)
                 .lineLimit(2)
@@ -310,7 +327,13 @@ struct CompleteHardwareDetailView: View {
                 .font(.system(size: 9, design: .monospaced))
                 .foregroundStyle(AppTheme.textTertiary)
                 .frame(width: 86, alignment: .leading)
-            Text(metric.meaning)
+            Text(showSystemFieldNames
+                 ? metric.meaning
+                 : SystemFieldPresentation.detail(
+                    meaning: metric.meaning,
+                    note: metric.note,
+                    rawFieldNames: [metric.field] + metric.rawFields.map(\.name)
+                 ))
                 .font(.system(size: 9.5))
                 .foregroundStyle(AppTheme.textSecondary)
                 .lineLimit(2)
@@ -346,8 +369,12 @@ struct CompleteHardwareDetailView: View {
     private func compactMetricRow(_ metric: CompleteHardwareMetric) -> some View {
         VStack(alignment: .leading, spacing: 7) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Text(metric.field)
-                    .font(.system(size: 9.5, design: .monospaced))
+                Text(SystemFieldPresentation.fieldLabel(
+                    rawName: metric.field,
+                    friendlyName: metric.meaning,
+                    showRaw: showSystemFieldNames
+                ))
+                    .font(.system(size: 9.5, design: showSystemFieldNames ? .monospaced : .default))
                     .foregroundStyle(AppTheme.textSecondary)
                 Spacer()
                 Text([metric.value, metric.unit].filter { !$0.isEmpty }.joined(separator: " "))
@@ -355,7 +382,13 @@ struct CompleteHardwareDetailView: View {
                     .foregroundStyle(AppTheme.textPrimary)
                 MetricHelpButton(content: metric.help, selection: $selectedHelp)
             }
-            Text(metric.meaning)
+            Text(showSystemFieldNames
+                 ? metric.meaning
+                 : SystemFieldPresentation.detail(
+                    meaning: metric.meaning,
+                    note: metric.note,
+                    rawFieldNames: [metric.field] + metric.rawFields.map(\.name)
+                 ))
                 .font(.system(size: 10))
                 .foregroundStyle(AppTheme.textSecondary)
             HStack(spacing: 8) {

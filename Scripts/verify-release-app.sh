@@ -60,7 +60,9 @@ marketing_version=$(awk -F '"' '/MARKETING_VERSION:/ {print $2; exit}' project.y
 build_number=$(awk -F '"' '/CURRENT_PROJECT_VERSION:/ {print $2; exit}' project.yml)
 test -n "$marketing_version"
 test -n "$build_number"
-test "$marketing_version" = "1.2.0"
+# 营销版本会随每次发布变化；这里只验证 Apple 接受的 1 至 3 段数字格式。
+# 具体值仍由下方对构建后 Info.plist 与 project.yml 的一致性检查锁定。
+grep -qE '^[0-9]+(\.[0-9]+){0,2}$' <<<"$marketing_version"
 # 构建号每次送审都要递增，写死它等于每次都得先改这个脚本；漏改一次，set -e 就让
 # 后面所有关卡（图标、语言包、catalog、Release 编译）全部跑不到，而失败原因看起来
 # 像是「验证脚本挂了」而不是「断言过期了」。这里只要求它非空且是纯数字，真正的

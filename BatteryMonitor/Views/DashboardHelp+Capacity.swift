@@ -5,7 +5,7 @@ extension DashboardHelp {
     static func stateOfCharge(_ s: DashboardMetricSnapshot) -> MetricHelpContent {
         content(
             id: "state-of-charge",
-            title: dashboardText("p.system_charge"),
+            title: dashboardText("shell.battery_level"),
             summary: dashboardText("p.help_summary_soc"),
             result: "\(s.data.percent)%",
             fields: [
@@ -15,9 +15,104 @@ extension DashboardHelp {
             ],
             formula: dashboardText("p.help_direct"),
             substitution: "CurrentCapacity → \(s.data.percent)%",
-            source: "AppleSmartBattery CurrentCapacity / macOS visible state of charge.",
+            source: dashboardText("p.help_source_soc"),
             readAt: s.rawFieldReadAt,
+            trend: MetricHelpTrend(
+                title: trendTitle(),
+                latestText: "\(s.data.percent)%",
+                note: dashboardText("p.trend_note_soc"),
+                unit: "%",
+                tint: AppTheme.batteryGreen,
+                points: trendPoints(s) { Double($0.percent) },
+                valueFractionDigits: 1,
+                baselineAtZero: false,
+                waitingText: trendWaiting()
+            )
         )
+    }
+
+    static func dischargeRate(
+        _ s: DashboardMetricSnapshot,
+        state: BatteryDischargeRateState,
+        history: [BatteryDischargeRatePoint]
+    ) -> MetricHelpContent {
+        let measured = state.measuredPoint
+        let result = measured.map { LNum("%.2f %%/min", $0.percentPerMinute) } ?? "—"
+        let substitution: String
+        if let measured {
+            substitution = "(\(measured.olderCapacityMilliampHours) − \(measured.newerCapacityMilliampHours)) ÷ \(measured.fullChargeCapacityMilliampHours) ÷ \(LNum("%.1f", measured.windowSeconds / 60)) × 100 = \(LNum("%.2f %%/min", measured.percentPerMinute))"
+        } else {
+            substitution = dischargeStateText(state)
+        }
+
+        var fields = [
+            field("AppleRawCurrentCapacity", s.detail.appleRawCurrentCapacity, "mAh"),
+            field("AppleRawMaxCapacity", s.fullChargeCapacity, "mAh"),
+        ]
+        if let measured {
+            fields.append(field(
+                "Derived.DischargeWindowStartCapacity",
+                measured.olderCapacityMilliampHours,
+                "mAh",
+                dashboardText("p.help_discharge_window_start")
+            ))
+            fields.append(field(
+                "Derived.DischargeWindowEndCapacity",
+                measured.newerCapacityMilliampHours,
+                "mAh",
+                dashboardText("p.help_discharge_window_end")
+            ))
+            fields.append(field(
+                "Derived.DischargeWindow",
+                LNum("%.1f", measured.windowSeconds / 60),
+                "min",
+                dashboardText("p.help_discharge_window")
+            ))
+        }
+
+        return content(
+            id: "capacity.discharge-rate",
+            title: dashboardText("shell.discharge_rate"),
+            summary: dashboardText("p.help_summary_discharge_rate"),
+            result: result,
+            fields: fields,
+            formula: dashboardText("p.help_formula_discharge_rate"),
+            substitution: substitution,
+            source: dashboardText("p.help_source_discharge_rate"),
+            readAt: s.rawFieldReadAt,
+            trend: MetricHelpTrend(
+                title: trendTitle(),
+                latestText: result,
+                note: dashboardText("p.trend_note_discharge_rate"),
+                unit: "%/min",
+                tint: AppTheme.chargingCyan,
+                points: history.map {
+                    MetricHelpTrendPoint(
+                        timestamp: $0.timestamp,
+                        value: $0.percentPerMinute,
+                        segmentID: $0.segmentID,
+                        sampleCount: $0.sampleCount
+                    )
+                },
+                valueFractionDigits: 2,
+                preservesSourceSegments: true,
+                baselineAtZero: true,
+                waitingText: dashboardText("p.discharge_rate_collecting")
+            )
+        )
+    }
+
+    static func dischargeStateText(_ state: BatteryDischargeRateState) -> String {
+        switch state {
+        case .measured:
+            return dashboardText("p.discharge_rate_measured")
+        case .collecting:
+            return dashboardText("p.discharge_rate_collecting")
+        case .notDischarging:
+            return dashboardText("p.discharge_rate_not_discharging")
+        case .unavailable:
+            return dashboardText("p.discharge_rate_unavailable")
+        }
     }
 
     static func health(_ s: DashboardMetricSnapshot) -> MetricHelpContent {

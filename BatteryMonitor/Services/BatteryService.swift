@@ -25,9 +25,18 @@ class BatteryService: ObservableObject {
     /// 在这里算而不是在 View 里算：菜单栏 label 每次重绘都会走一遍 body，而这个
     /// 值只可能在电量计发布新样本时变化，跟着十秒轮询算一次就够。
     @Published private(set) var chargeSpeed: ChargeSpeedEstimate? = nil
+    /// Capacity-counter-based five-minute discharge rate for the overview card.
+    /// History is derived from the existing telemetry and is not persisted as a
+    /// second cache or schema.
+    @Published private(set) var dischargeRateState: BatteryDischargeRateState = .collecting
+    @Published private(set) var dischargeRateHistory: [BatteryDischargeRatePoint] = []
 
     private var timer: Timer?
     private var terminationObserver: NSObjectProtocol?
+    /// Retains per-signal change times across ten-second polls. Recreating this
+    /// inside `fetchData` would collapse every source back to the same poll time
+    /// and make the freshness arbitration meaningless.
+    private var powerConnectionResolver = PowerConnectionResolver()
     /// Live power and process context refresh every ten seconds. Remaining-time
     /// history still applies RuntimeSample's 56-second de-duplication gate, so a
     /// faster UI poll never inflates the system-estimate sample count.
@@ -75,6 +84,15 @@ class BatteryService: ObservableObject {
     }
     private var telemetryArchiveDirtyDay: String?
     private var lastTelemetryArchiveSave: Date?
+    /// Rebuilding a full 24-hour derived rate series on every ten-second UI poll
+    /// would be wasteful. Refresh when the gauge publishes, the capacity changes,
+    /// or the external-power/direction state changes instead.
+    private var lastDischargeRateRefreshStamp: Date?
+    private var lastDischargeRateCapacity: Int?
+    private var lastDischargeRateFullCapacity: Int?
+    private var lastDischargeRateConnectionState: Bool?
+    private var lastDischargeRateDirection = 0
+    private var lastDischargeRateObservationTimestamp: Date?
 
     /// 自记录的每日 SOC / 温度 / 满充存放快照。习惯评分、周报、循环速率都靠它。
     private var socHistory = SOCHistory()
@@ -195,6 +213,7 @@ class BatteryService: ObservableObject {
         data.lastUpdated = Date()
         data.batteryModel = Host.current().localizedName ?? ""
         data.modelIdentifier = Self.hardwareModel()
+        var rawExternalConnected: Bool?
 
         // Get battery service from IOKit registry
         let batteryInfo = getBatteryProperties()
@@ -207,7 +226,7 @@ class BatteryService: ObservableObject {
             }
 
             data.isCharging = (info["IsCharging"] as? Bool) ?? false
-            data.isOnAC = (info["ExternalConnected"] as? Bool) ?? false
+            rawExternalConnected = info["ExternalConnected"] as? Bool
             data.isFullyCharged = (info["FullyCharged"] as? Bool) ?? false
 
             if let amperage = info["Amperage"] as? Int {
@@ -244,11 +263,6 @@ class BatteryService: ObservableObject {
             // 发布周期，倒计时才不用写死 60 秒。
             data.hardwareDetail = Self.parseHardwareDetail(info, fallbackCycleCount: data.cycleCount,
                                                            previous: data.hardwareDetail)
-            data.timeRemainingMinutes = Self.preferredSystemTimeRemaining(
-                isOnAC: data.isOnAC,
-                timeRemaining: data.hardwareDetail.timeRemainingRaw,
-                avgTimeToEmpty: data.hardwareDetail.avgTimeToEmpty
-            )
 
             // 主界面和洞察统一使用系统对齐口径；拿不到PackReserve才退回裸容量比例。
             if let systemHealth = data.hardwareDetail.systemHealthPercent,
@@ -270,8 +284,46 @@ class BatteryService: ObservableObject {
 
         // Fallback: use IOPowerSources for basic info if IOKit failed
         if data.percent == 0 {
-            fetchFromIOPowerSources(&data)
+            rawExternalConnected = rawExternalConnected ?? fetchFromIOPowerSources(&data)
         }
+
+        let rawBatteryCurrent: Int? = {
+            if data.hardwareDetail.presentRawFields.contains("InstantAmperage") {
+                return data.hardwareDetail.instantAmperage
+            }
+            if data.hardwareDetail.presentRawFields.contains("Amperage") {
+                return data.hardwareDetail.smoothedAmperage
+            }
+            return data.amperage == 0 ? nil : data.amperage
+        }()
+        let batteryVoltage = data.hardwareDetail.packVoltage > 0
+            ? Double(data.hardwareDetail.packVoltage) / 1000.0
+            : data.voltage
+        let rawBatteryPower = rawBatteryCurrent.flatMap { milliamps -> Double? in
+            let watts = Double(milliamps) / 1000.0 * batteryVoltage
+            return watts.isFinite && batteryVoltage > 0 ? watts : nil
+        }
+        let connection = powerConnectionResolver.resolve(PowerConnectionInput(
+            externalConnected: rawExternalConnected,
+            systemPowerInMilliwatts: data.hardwareDetail.presentRawFields.contains(
+                "PowerTelemetryData.SystemPowerIn"
+            ) ? data.hardwareDetail.systemPowerIn : nil,
+            systemPowerInAccumulatorCount: data.hardwareDetail.systemPowerInAccumulatorCount,
+            batteryPowerWatts: rawBatteryPower,
+            gaugeUpdateTime: data.hardwareDetail.gaugeUpdateTime,
+            polledAt: data.lastUpdated
+        ))
+        data.powerConnectionResolution = connection
+        data.isOnAC = connection.state == .connected
+        // Rating is identity metadata, not a connection fallback. Clearing the
+        // product value on disconnect/unknown prevents a previous adapter from
+        // being relabelled as the next one; raw hardware detail remains untouched.
+        if connection.state != .connected { data.chargerWattage = 0 }
+        data.timeRemainingMinutes = Self.preferredSystemTimeRemaining(
+            isOnAC: data.isOnAC,
+            timeRemaining: data.hardwareDetail.timeRemainingRaw,
+            avgTimeToEmpty: data.hardwareDetail.avgTimeToEmpty
+        )
 
         data.currentPowerWatts = Self.preferredPowerWatts(
             hardwareDetail: data.hardwareDetail,
@@ -308,6 +360,9 @@ class BatteryService: ObservableObject {
                 ? data.hardwareDetail.appleRawCurrentCapacity
                 : nil,
             adapterRatedPower: data.chargerWattage > 0 ? Double(data.chargerWattage) : nil,
+            adapterDescription: data.hardwareDetail.adapterDescription.isEmpty
+                ? nil
+                : data.hardwareDetail.adapterDescription,
             adapterOutputPower: pointSnapshot.adapterOutputPowerWatts,
             chargingPower: pointSnapshot.batteryChargingPowerWatts,
             cycleCount: data.cycleCount,
@@ -328,6 +383,7 @@ class BatteryService: ObservableObject {
         self.chargeSpeed = ChargeSpeedEstimate.resolve(data: data,
                                                       samples: self.realtimeData,
                                                       now: data.lastUpdated)
+        refreshDischargeRateIfNeeded(data)
 
         recordRuntimeSample(data)
         recordSOCSnapshot(data)
@@ -529,6 +585,68 @@ class BatteryService: ObservableObject {
         telemetryArchiveDirtyDay = Self.telemetryDayKey(point.timestamp)
     }
 
+    private func refreshDischargeRateIfNeeded(_ data: BatteryData, force: Bool = false) {
+        let rawCapacity = data.hardwareDetail.presentRawFields.contains("AppleRawCurrentCapacity")
+            ? data.hardwareDetail.appleRawCurrentCapacity
+            : nil
+        let fullCapacity = data.hardwareDetail.presentRawFields.contains("AppleRawMaxCapacity")
+            ? data.hardwareDetail.appleRawMaxCapacity
+            : 0
+        let batteryWatts = DashboardMetricSnapshot(data: data, realtimeData: []).batteryPowerWatts ?? 0
+        let direction: Int
+        if batteryWatts <= -DashboardMetricSnapshot.chargeDirectionDeadBandWatts {
+            direction = -1
+        } else if batteryWatts >= DashboardMetricSnapshot.chargeDirectionDeadBandWatts {
+            direction = 1
+        } else {
+            direction = 0
+        }
+        // UpdateTime is the real gauge clock. Machines that do not publish it use
+        // a fixed minute boundary so the fallback still avoids six identical
+        // rebuilds per minute.
+        let refreshStamp = data.hardwareDetail.gaugeUpdateTime ?? Date(
+            timeIntervalSince1970: floor(data.lastUpdated.timeIntervalSince1970 / 60) * 60
+        )
+        let observationWasInterrupted = BatteryDischargeRate.observationWasInterrupted(
+            previous: lastDischargeRateObservationTimestamp,
+            current: data.lastUpdated
+        )
+        // Always advance this clock, even if no gauge value changed. A wake after
+        // sleep must invalidate the old measured result before the normal gauge
+        // cadence eventually publishes another capacity value.
+        lastDischargeRateObservationTimestamp = data.lastUpdated
+        let changed = refreshStamp != lastDischargeRateRefreshStamp
+            || rawCapacity != lastDischargeRateCapacity
+            || fullCapacity != lastDischargeRateFullCapacity
+            || data.isOnAC != lastDischargeRateConnectionState
+            || direction != lastDischargeRateDirection
+            || observationWasInterrupted
+        guard force || changed else { return }
+
+        lastDischargeRateRefreshStamp = refreshStamp
+        lastDischargeRateCapacity = rawCapacity
+        lastDischargeRateFullCapacity = fullCapacity
+        lastDischargeRateConnectionState = data.isOnAC
+        lastDischargeRateDirection = direction
+
+        let historySource = TelemetryHistoryArchive.mergedHistory(
+            archive: archivedRealtimeData,
+            raw: realtimeData
+        )
+        dischargeRateHistory = BatteryDischargeRate.history(
+            samples: historySource,
+            fullChargeCapacity: fullCapacity
+        )
+        // The current verdict needs only the longest accepted window plus a small
+        // endpoint margin, not the complete 24-hour buffer.
+        let livePointCount = Int(BatteryDischargeRate.maximumWindowSeconds / Self.liveRefreshInterval) + 3
+        dischargeRateState = BatteryDischargeRate.resolve(
+            data: data,
+            samples: Array(realtimeData.suffix(livePointCount)),
+            now: data.lastUpdated
+        )
+    }
+
     private func loadTelemetryArchive(now: Date = Date()) {
         let manager = FileManager.default
         try? manager.createDirectory(at: telemetryArchiveDirectory, withIntermediateDirectories: true)
@@ -594,7 +712,7 @@ class BatteryService: ObservableObject {
 
     // MARK: - IOPowerSources Fallback
 
-    private func fetchFromIOPowerSources(_ data: inout BatteryData) {
+    private func fetchFromIOPowerSources(_ data: inout BatteryData) -> Bool? {
         let info = IOPSCopyPowerSourcesInfo().takeRetainedValue()
         let sources = IOPSCopyPowerSourcesList(info).takeRetainedValue() as [CFTypeRef]
 
@@ -615,7 +733,9 @@ class BatteryService: ObservableObject {
         // Power source type (AC or Battery)
         if let psType = IOPSGetProvidingPowerSourceType(info)?.takeUnretainedValue() as String? {
             data.isOnAC = (psType == kIOPSACPowerValue)
+            return data.isOnAC
         }
+        return nil
     }
 
     // MARK: - Charge Rate

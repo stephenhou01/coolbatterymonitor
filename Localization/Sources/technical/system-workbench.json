@@ -379,6 +379,66 @@
       "fr": "Données brutes / diagnostic",
       "it": "Dati grezzi / diagnostica",
       "pt": "Dados brutos / diagnóstico"
+    },
+    "p.system_data_metric": {
+      "en": "Metric",
+      "zh-Hans": "指标",
+      "zh-Hant": "指標",
+      "ja": "指標",
+      "ko": "지표",
+      "de": "Kennwert",
+      "es": "Métrica",
+      "fr": "Indicateur",
+      "it": "Parametro",
+      "pt": "Parâmetro"
+    },
+    "p.system_source_power_interface": {
+      "en": "Power interface",
+      "zh-Hans": "电源接口",
+      "zh-Hant": "電源介面",
+      "ja": "電源インターフェイス",
+      "ko": "전원 인터페이스",
+      "de": "Stromschnittstelle",
+      "es": "Interfaz de alimentación",
+      "fr": "Interface d’alimentation",
+      "it": "Interfaccia di alimentazione",
+      "pt": "Interface de energia"
+    },
+    "p.system_source_battery_controller": {
+      "en": "Battery controller",
+      "zh-Hans": "电池控制器",
+      "zh-Hant": "電池控制器",
+      "ja": "バッテリーコントローラ",
+      "ko": "배터리 컨트롤러",
+      "de": "Batteriesteuerung",
+      "es": "Controlador de batería",
+      "fr": "Contrôleur de batterie",
+      "it": "Controller della batteria",
+      "pt": "Controlador da bateria"
+    },
+    "p.system_source_compatibility_interface": {
+      "en": "Compatibility interface",
+      "zh-Hans": "兼容接口",
+      "zh-Hant": "相容介面",
+      "ja": "互換インターフェイス",
+      "ko": "호환 인터페이스",
+      "de": "Kompatibilitätsschnittstelle",
+      "es": "Interfaz de compatibilidad",
+      "fr": "Interface de compatibilité",
+      "it": "Interfaccia di compatibilità",
+      "pt": "Interface de compatibilidade"
+    },
+    "p.system_source_device_information": {
+      "en": "Device information",
+      "zh-Hans": "设备信息",
+      "zh-Hant": "裝置資訊",
+      "ja": "デバイス情報",
+      "ko": "기기 정보",
+      "de": "Geräteinformationen",
+      "es": "Información del dispositivo",
+      "fr": "Informations sur l’appareil",
+      "it": "Informazioni sul dispositivo",
+      "pt": "Informações do dispositivo"
     }
   }
 }

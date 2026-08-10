@@ -22,16 +22,16 @@
       "pt": "Potência de saída do adaptador"
     },
     "shell.whole_mac_input": {
-      "en": "Whole-Mac live input",
+      "en": "Whole-computer live input",
       "zh-Hans": "整机实时输入",
       "zh-Hant": "整機即時輸入",
-      "ja": "Mac全体の実入力",
-      "ko": "Mac 전체 실시간 입력",
-      "de": "Live-Eingang des gesamten Mac",
-      "es": "Entrada en vivo de todo el Mac",
-      "fr": "Entrée en direct du Mac entier",
-      "it": "Ingresso live dell’intero Mac",
-      "pt": "Entrada em tempo real de todo o Mac"
+      "ja": "コンピュータ全体の実入力",
+      "ko": "컴퓨터 전체 실시간 입력",
+      "de": "Live-Eingang des gesamten Computers",
+      "es": "Entrada en vivo de todo el equipo",
+      "fr": "Entrée en direct de l’ordinateur entier",
+      "it": "Ingresso live dell’intero computer",
+      "pt": "Entrada em tempo real de todo o computador"
     },
     "shell.state_full": {
       "en": "Fully charged · running on the adapter",
@@ -105,6 +105,30 @@
       "it": "Alimentatore",
       "pt": "Adaptador"
     },
+    "shell.flow_adapter_power_pending": {
+      "en": "Connected · Reading power",
+      "zh-Hans": "已连接 · 功率读取中",
+      "zh-Hant": "已連接 · 功率讀取中",
+      "ja": "接続済み · 電力を読み取り中",
+      "ko": "연결됨 · 전력 확인 중",
+      "de": "Verbunden · Leistung wird gelesen",
+      "es": "Conectado · leyendo potencia",
+      "fr": "Connecté · lecture de la puissance",
+      "it": "Collegato · lettura potenza",
+      "pt": "Ligado · lendo a potência"
+    },
+    "shell.flow_adapter_checking": {
+      "en": "Checking connection",
+      "zh-Hans": "正在确认连接",
+      "zh-Hant": "正在確認連接",
+      "ja": "接続を確認中",
+      "ko": "연결 확인 중",
+      "de": "Verbindung wird geprüft",
+      "es": "Comprobando conexión",
+      "fr": "Vérification de la connexion",
+      "it": "Verifica connessione",
+      "pt": "Verificando conexão"
+    },
     "shell.flow_battery": {
       "en": "Battery",
       "zh-Hans": "电池",
@@ -118,16 +142,16 @@
       "pt": "Bateria"
     },
     "shell.flow_mac": {
-      "en": "This Mac",
-      "zh-Hans": "这台 Mac",
-      "zh-Hant": "這台 Mac",
-      "ja": "この Mac",
-      "ko": "이 Mac",
-      "de": "Dieser Mac",
-      "es": "Este Mac",
-      "fr": "Ce Mac",
-      "it": "Questo Mac",
-      "pt": "Este Mac"
+      "en": "This computer",
+      "zh-Hans": "这台电脑",
+      "zh-Hant": "這台電腦",
+      "ja": "このコンピュータ",
+      "ko": "이 컴퓨터",
+      "de": "Dieser Computer",
+      "es": "Este equipo",
+      "fr": "Cet ordinateur",
+      "it": "Questo computer",
+      "pt": "Este computador"
     },
     "shell.flow_idle": {
       "en": "No measurable power is flowing right now",
@@ -142,16 +166,16 @@
       "pt": "Neste momento não circula potência mensurável"
     },
     "shell.flow_derived": {
-      "en": "This Mac reports no battery current, so only total draw is shown",
+      "en": "This computer reports no battery current, so only total draw is shown",
       "zh-Hans": "本机没有返回电池电流，只能显示整机功率",
       "zh-Hant": "本機沒有回傳電池電流，僅能顯示整機功率",
-      "ja": "このMacはバッテリー電流を返さないため、システム全体の消費電力のみ表示します",
-      "ko": "이 Mac은 배터리 전류를 제공하지 않아 전체 소비 전력만 표시합니다",
-      "de": "Dieser Mac meldet keinen Batteriestrom, daher wird nur die Gesamtaufnahme angezeigt",
-      "es": "Este Mac no informa la corriente de la batería, por lo que solo se muestra el consumo total",
-      "fr": "Ce Mac ne renvoie pas le courant de la batterie ; seule la consommation totale est affichée",
-      "it": "Questo Mac non riporta la corrente della batteria, quindi mostra solo il consumo totale",
-      "pt": "Este Mac não informa a corrente da bateria, portanto só é exibido o consumo total"
+      "ja": "このコンピュータはバッテリー電流を返さないため、システム全体の消費電力のみ表示します",
+      "ko": "이 컴퓨터는 배터리 전류를 제공하지 않아 전체 소비 전력만 표시합니다",
+      "de": "Dieser Computer meldet keinen Batteriestrom, daher wird nur die Gesamtaufnahme angezeigt",
+      "es": "Este equipo no informa la corriente de la batería, por lo que solo se muestra el consumo total",
+      "fr": "Cet ordinateur ne renvoie pas le courant de la batterie ; seule la consommation totale est affichée",
+      "it": "Questo computer non riporta la corrente della batteria, quindi mostra solo il consumo totale",
+      "pt": "Este computador não informa a corrente da bateria, portanto só é exibido o consumo total"
     },
     "shell.flow_forecast_measured": {
       "en": "≈ is a forecast from the last two minutes of measured speed; the slowdown near a full charge is not modelled",
@@ -178,16 +202,16 @@
       "pt": "≈ é calculado a partir da corrente atual; fica alto logo após conectar e passa para o valor medido após cerca de dois minutos"
     },
     "shell.flow_a11y_battery_to_mac": {
-      "en": "Battery is supplying this Mac with {watts} W",
-      "zh-Hans": "电池向这台 Mac 供电 {watts} W",
-      "zh-Hant": "電池向這台 Mac 供電 {watts} W",
-      "ja": "バッテリーがこの Mac に {watts} W を供給しています",
-      "ko": "배터리가 이 Mac에 {watts} W를 공급하고 있습니다",
-      "de": "Der Akku versorgt diesen Mac mit {watts} W",
-      "es": "La batería alimenta este Mac con {watts} W",
-      "fr": "La batterie alimente ce Mac avec {watts} W",
-      "it": "La batteria alimenta questo Mac con {watts} W",
-      "pt": "A bateria alimenta este Mac com {watts} W"
+      "en": "Battery is supplying this computer with {watts} W",
+      "zh-Hans": "电池向这台电脑供电 {watts} W",
+      "zh-Hant": "電池向這台電腦供電 {watts} W",
+      "ja": "バッテリーがこのコンピュータに {watts} W を供給しています",
+      "ko": "배터리가 이 컴퓨터에 {watts} W를 공급하고 있습니다",
+      "de": "Der Akku versorgt diesen Computer mit {watts} W",
+      "es": "La batería alimenta este equipo con {watts} W",
+      "fr": "La batterie alimente cet ordinateur avec {watts} W",
+      "it": "La batteria alimenta questo computer con {watts} W",
+      "pt": "A bateria alimenta este computador com {watts} W"
     },
     "shell.flow_a11y_adapter_to_battery": {
       "en": "Adapter is charging the battery at {watts} W",
@@ -202,16 +226,16 @@
       "pt": "O adaptador carrega a bateria a {watts} W"
     },
     "shell.flow_a11y_adapter_to_mac": {
-      "en": "Adapter is supplying this Mac with {watts} W",
-      "zh-Hans": "充电器向这台 Mac 供电 {watts} W",
-      "zh-Hant": "充電器向這台 Mac 供電 {watts} W",
-      "ja": "電源アダプタがこの Mac に {watts} W を供給しています",
-      "ko": "어댑터가 이 Mac에 {watts} W를 공급하고 있습니다",
-      "de": "Das Netzteil versorgt diesen Mac mit {watts} W",
-      "es": "El adaptador alimenta este Mac con {watts} W",
-      "fr": "L'adaptateur alimente ce Mac avec {watts} W",
-      "it": "L'alimentatore alimenta questo Mac con {watts} W",
-      "pt": "O adaptador alimenta este Mac com {watts} W"
+      "en": "Adapter is supplying this computer with {watts} W",
+      "zh-Hans": "充电器向这台电脑供电 {watts} W",
+      "zh-Hant": "充電器向這台電腦供電 {watts} W",
+      "ja": "電源アダプタがこのコンピュータに {watts} W を供給しています",
+      "ko": "어댑터가 이 컴퓨터에 {watts} W를 공급하고 있습니다",
+      "de": "Das Netzteil versorgt diesen Computer mit {watts} W",
+      "es": "El adaptador alimenta este equipo con {watts} W",
+      "fr": "L'adaptateur alimente cet ordinateur avec {watts} W",
+      "it": "L'alimentatore alimenta questo computer con {watts} W",
+      "pt": "O adaptador alimenta este computador com {watts} W"
     }
   }
 }

@@ -29,6 +29,7 @@ struct SystemDataWorkbenchView: View {
     let onToggleLive: () -> Void
     let onRefresh: () -> Void
     @Binding var selectedHelp: MetricHelpContent?
+    @Environment(\.showSystemFieldNames) private var showSystemFieldNames
 
     @State private var selection: SystemWorkbenchTab = .meaningful
     @State private var searchText = ""
@@ -60,13 +61,27 @@ struct SystemDataWorkbenchView: View {
         // matching 温度 would leak implementation details and make the result
         // count disagree with the visible text. Reliability and unit are new
         // here: both are visible columns that were previously unsearchable.
-        return base.filter {
-            [
-                $0.metadata.path, $0.value, $0.metadata.source,
-                $0.metadata.localizedGroup, $0.metadata.localizedMeaning,
-                $0.metadata.localizedNote, $0.metadata.localizedUnit,
-                $0.metadata.localizedReliability,
-            ].joined(separator: " ").localizedLowercase.contains(query)
+        return base.filter { field in
+            let visibleLabel = SystemFieldPresentation.fieldLabel(
+                rawName: field.metadata.path,
+                friendlyName: field.metadata.localizedMeaning,
+                showRaw: showSystemFieldNames
+            )
+            let visibleDetail = SystemFieldPresentation.detail(
+                meaning: field.metadata.localizedMeaning,
+                note: field.metadata.localizedNote,
+                recommendation: field.metadata.localizedRecommendation,
+                rawFieldNames: [field.metadata.path]
+            )
+            return SystemFieldPresentation.searchableText(
+                rawName: "\(field.metadata.path) \(field.metadata.source)",
+                visibleParts: [
+                    field.value, field.metadata.localizedGroup,
+                    visibleLabel, visibleDetail,
+                    field.metadata.localizedUnit, field.metadata.localizedReliability
+                ],
+                showRaw: showSystemFieldNames
+            ).contains(query)
         }
     }
 
@@ -211,7 +226,9 @@ struct SystemDataWorkbenchView: View {
     private var tableHeader: some View {
         HStack(spacing: 8) {
             headerCell("", width: 26)
-            headerCell(dashboardText("p.system_data_field"), width: 285)
+            headerCell(dashboardText(showSystemFieldNames
+                                     ? "p.system_data_field"
+                                     : "p.system_data_metric"), width: 285)
             headerCell(dashboardText("p.system_data_value"), width: 210)
             headerCell(dashboardText("p.system_data_unit"), width: 86)
             headerCell(dashboardText("p.system_data_meaning"), width: 355)
@@ -227,8 +244,12 @@ struct SystemDataWorkbenchView: View {
     private func fieldRow(_ field: SystemFieldReading) -> some View {
         HStack(spacing: 8) {
             anomalyIcon(field).frame(width: 26)
-            Text(field.metadata.path)
-                .font(.system(size: 9.2, design: .monospaced))
+            Text(SystemFieldPresentation.fieldLabel(
+                rawName: field.metadata.path,
+                friendlyName: field.metadata.localizedMeaning,
+                showRaw: showSystemFieldNames
+            ))
+                .font(.system(size: 9.2, design: showSystemFieldNames ? .monospaced : .default))
                 .foregroundStyle(field.isAvailable ? AppTheme.textSecondary : AppTheme.textTertiary.opacity(0.6))
                 .textSelection(.enabled)
                 .lineLimit(2)
@@ -244,7 +265,14 @@ struct SystemDataWorkbenchView: View {
                 .foregroundStyle(AppTheme.textTertiary)
                 .frame(width: 86, alignment: .leading)
             VStack(alignment: .leading, spacing: 2) {
-                Text(field.metadata.localizedMeaning)
+                Text(showSystemFieldNames
+                     ? field.metadata.localizedMeaning
+                     : SystemFieldPresentation.detail(
+                        meaning: field.metadata.localizedMeaning,
+                        note: field.metadata.localizedNote,
+                        recommendation: field.metadata.localizedRecommendation,
+                        rawFieldNames: [field.metadata.path]
+                     ))
                     .font(.system(size: 9.2))
                     .foregroundStyle(AppTheme.textSecondary)
                     .lineLimit(2)
@@ -269,7 +297,10 @@ struct SystemDataWorkbenchView: View {
                 .font(.system(size: 8.5))
                 .foregroundStyle(AppTheme.batteryYellow)
                 .frame(width: 54, alignment: .leading)
-            MetricHelpButton(content: field.help, selection: $selectedHelp)
+            MetricHelpButton(
+                content: field.help(showSystemFieldNames: showSystemFieldNames),
+                selection: $selectedHelp
+            )
         }
         .padding(.horizontal, 10).padding(.vertical, 7)
         .background(RoundedRectangle(cornerRadius: 7).fill(rowBackground(field)))
@@ -378,10 +409,30 @@ struct SystemDataWorkbenchView: View {
         switch tab {
         case .meaningful: return dashboardText("p.system_tab_meaningful")
         case .anomalies: return dashboardText("p.system_tab_anomaly")
-        case .source(.powerSources): return "IOPowerSources"
-        case .source(.smartBattery): return "AppleSmartBattery"
-        case .source(.legacyIOPM): return "Legacy IOPM"
-        case .source(.processInfo): return "ProcessInfo"
+        case .source(.powerSources):
+            return SystemFieldPresentation.sourceName(
+                rawName: "IOPowerSources",
+                friendlyKey: "p.system_source_power_interface",
+                showRaw: showSystemFieldNames
+            )
+        case .source(.smartBattery):
+            return SystemFieldPresentation.sourceName(
+                rawName: "AppleSmartBattery",
+                friendlyKey: "p.system_source_battery_controller",
+                showRaw: showSystemFieldNames
+            )
+        case .source(.legacyIOPM):
+            return SystemFieldPresentation.sourceName(
+                rawName: "Legacy IOPM",
+                friendlyKey: "p.system_source_compatibility_interface",
+                showRaw: showSystemFieldNames
+            )
+        case .source(.processInfo):
+            return SystemFieldPresentation.sourceName(
+                rawName: "ProcessInfo",
+                friendlyKey: "p.system_source_device_information",
+                showRaw: showSystemFieldNames
+            )
         case .all: return dashboardText("p.system_tab_all")
         }
     }

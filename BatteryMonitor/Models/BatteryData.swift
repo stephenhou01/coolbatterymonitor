@@ -47,6 +47,10 @@ struct BatteryData: Equatable {
     var percent: Int = 0
     var isCharging: Bool = false
     var isOnAC: Bool = false
+    /// Stateful product verdict built from connection, input-power and battery-
+    /// current evidence. nil keeps hand-built fixtures source-compatible; the
+    /// live service sets it after its first complete registry read.
+    var powerConnectionResolution: PowerConnectionResolution? = nil
     /// 分钟数；nil = 系统尚在测算。存数字而不是本地化字符串 —— model 层不碰译文，
     /// 否则切换语言后已有实例不会更新（Observation 追踪不到 body 之外的 L() 调用）。
     var timeRemainingMinutes: Int? = nil
@@ -217,6 +221,11 @@ struct RealtimeDataPoint: Identifiable, Codable {
     /// the Trends page can use one honest history source instead of rebuilding
     /// old readings from the latest battery snapshot.
     let adapterRatedPower: Double?
+    /// System-provided adapter description at this sample (for example
+    /// "pd charger" or "magsafe"). It is intentionally stored beside the
+    /// rating so charger changes can be explained from the historical sample,
+    /// instead of relabelling old points with whichever adapter is connected now.
+    let adapterDescription: String?
     let adapterOutputPower: Double?
     let chargingPower: Double?
     let cycleCount: Int?
@@ -241,6 +250,7 @@ struct RealtimeDataPoint: Identifiable, Codable {
         isOnAC: Bool = false,
         rawCurrentCapacity: Int? = nil,
         adapterRatedPower: Double? = nil,
+        adapterDescription: String? = nil,
         adapterOutputPower: Double? = nil,
         chargingPower: Double? = nil,
         cycleCount: Int? = nil,
@@ -259,6 +269,7 @@ struct RealtimeDataPoint: Identifiable, Codable {
         self.isOnAC = isOnAC
         self.rawCurrentCapacity = rawCurrentCapacity
         self.adapterRatedPower = adapterRatedPower
+        self.adapterDescription = adapterDescription
         self.adapterOutputPower = adapterOutputPower
         self.chargingPower = chargingPower
         self.cycleCount = cycleCount
@@ -269,7 +280,7 @@ struct RealtimeDataPoint: Identifiable, Codable {
     private enum CodingKeys: String, CodingKey {
         case timestamp, voltage, amperage, power, temperature, percent
         case inputPower, adapterVoltage, adapterCurrent, isOnAC, rawCurrentCapacity
-        case adapterRatedPower, adapterOutputPower, chargingPower, cycleCount, healthPercent
+        case adapterRatedPower, adapterDescription, adapterOutputPower, chargingPower, cycleCount, healthPercent
         case sampleCount
     }
 
@@ -287,6 +298,7 @@ struct RealtimeDataPoint: Identifiable, Codable {
         isOnAC = try values.decodeIfPresent(Bool.self, forKey: .isOnAC) ?? false
         rawCurrentCapacity = try values.decodeIfPresent(Int.self, forKey: .rawCurrentCapacity)
         adapterRatedPower = try values.decodeIfPresent(Double.self, forKey: .adapterRatedPower)
+        adapterDescription = try values.decodeIfPresent(String.self, forKey: .adapterDescription)
         adapterOutputPower = try values.decodeIfPresent(Double.self, forKey: .adapterOutputPower)
         chargingPower = try values.decodeIfPresent(Double.self, forKey: .chargingPower)
         cycleCount = try values.decodeIfPresent(Int.self, forKey: .cycleCount)

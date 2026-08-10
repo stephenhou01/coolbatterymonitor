@@ -1,7 +1,7 @@
 import SwiftUI
 import AppKit
 
-/// Off-screen visual QA harness for the seven overview metric help buttons and
+/// Off-screen visual QA harness for the nine overview metric help buttons and
 /// the shared lowest-level field drawer.
 @main
 struct OverviewMetricSnapshotHarness {
@@ -17,11 +17,11 @@ struct OverviewMetricSnapshotHarness {
         let outputURL = URL(fileURLWithPath: arguments[2])
         let requestedHelp = arguments.count > 3 ? Int(arguments[3]) : nil
         let environment = ProcessInfo.processInfo.environment
-        let viewportWidth = CGFloat(Double(environment["SNAPSHOT_WIDTH"] ?? "1080") ?? 1080)
-        let viewportHeight = CGFloat(Double(environment["SNAPSHOT_HEIGHT"] ?? "800") ?? 800)
+        let viewportWidth = CGFloat(Double(environment["SNAPSHOT_WIDTH"] ?? "1040") ?? 1040)
+        let viewportHeight = CGFloat(Double(environment["SNAPSHOT_HEIGHT"] ?? "680") ?? 680)
 
         _ = NSApplication.shared
-        L10n.shared.select("zh-Hans")
+        L10n.shared.select(environment["SNAPSHOT_LANGUAGE"] ?? "zh-Hans")
 
         let suiteName = "com.stephen.BatteryMonitor.overview-snapshot"
         let defaults = UserDefaults(suiteName: suiteName)!
@@ -46,7 +46,9 @@ struct OverviewMetricSnapshotHarness {
         runtimeData.hardwareDetail.designCapacity = 4629
         runtimeData.hardwareDetail.appleRawMaxCapacity = 4082
         runtimeData.hardwareDetail.appleRawCurrentCapacity = 3228
-        runtimeData.hardwareDetail.presentRawFields.insert("AppleRawCurrentCapacity")
+        runtimeData.hardwareDetail.presentRawFields.formUnion([
+            "AppleRawCurrentCapacity", "AppleRawMaxCapacity",
+        ])
         runtimeData.hardwareDetail.timeRemainingRaw = 135
         runtimeData.hardwareDetail.avgTimeToEmpty = 142
         runtimeData.hardwareDetail.systemPowerWatts = 16.68
@@ -62,6 +64,27 @@ struct OverviewMetricSnapshotHarness {
             )
         }
         let runtimeSnapshot = DashboardMetricSnapshot(data: runtimeData, realtimeData: runtimePoints)
+        let dischargePoints = (0...30).map { index in
+            RealtimeDataPoint(
+                timestamp: runtimeEnd.addingTimeInterval(Double(index - 30) * 10),
+                voltage: 12.4,
+                amperage: -1_200,
+                power: 16.2,
+                temperature: 30.8,
+                percent: 70 - index / 20,
+                isOnAC: false,
+                rawCurrentCapacity: 3_258 - index
+            )
+        }
+        let dischargeSnapshot = DashboardMetricSnapshot(data: runtimeData,
+                                                        realtimeData: dischargePoints)
+        let dischargeState = BatteryDischargeRate.resolve(data: runtimeData,
+                                                          samples: dischargePoints,
+                                                          now: runtimeEnd)
+        let dischargeHistory = BatteryDischargeRate.history(
+            samples: dischargePoints,
+            fullChargeCapacity: runtimeData.hardwareDetail.appleRawMaxCapacity
+        )
 
         var adapterData = runtimeData
         adapterData.isOnAC = true
@@ -114,12 +137,16 @@ struct OverviewMetricSnapshotHarness {
             DashboardHelp.adapterPower(adapterSnapshot),
             DashboardHelp.adapterOutputPower(adapterSnapshot),
             DashboardHelp.chargingPower(adapterSnapshot),
+            DashboardHelp.stateOfCharge(dischargeSnapshot),
+            DashboardHelp.dischargeRate(dischargeSnapshot,
+                                        state: dischargeState,
+                                        history: dischargeHistory),
             DashboardHelp.temperature(snapshot),
             DashboardHelp.cycleCount(snapshot),
             DashboardHelp.health(snapshot),
             DashboardHelp.runtime(runtimeSnapshot),
         ]
-        guard helps.count == 8, helps.allSatisfy({ !$0.rawFields.isEmpty }) else {
+        guard helps.count == 10, helps.allSatisfy({ !$0.rawFields.isEmpty }) else {
             throw SnapshotError.missingHelpContent
         }
 
