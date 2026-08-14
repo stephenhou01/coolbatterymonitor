@@ -1270,6 +1270,24 @@
     "p.help_summary_time_to_full": "Estimation système actuelle des minutes restant avant la pleine charge. Elle s'affiche uniquement pendant la charge avec une valeur valide.",
     "p.help_source_time_to_full": "La valeur principale lit directement AvgTimeToFull. La courbe montre séparément les variations mesurées d'AppleRawCurrentCapacity ; aucune n'est calculée depuis l'autre.",
     "p.trend_note_charging_capacity": "La courbe montre la capacité brute en mAh lorsque l'alimentation est connectée. Les intervalles fermés suivent la plage choisie et les longues lacunes restent coupées.",
-    "p.charging_no_discharge_data": "En charge · aucune donnée de décharge"
+    "p.charging_no_discharge_data": "En charge · aucune donnée de décharge",
+    "shell.computer_average_power_1m": "Puissance moyenne sur 1 minute",
+    "shell.computer_average_power_5m": "Puissance moyenne sur 5 minutes",
+    "shell.computer_average_power_10m": "Puissance moyenne sur 10 minutes",
+    "shell.computer_average_power_30m": "Puissance moyenne sur 30 minutes",
+    "shell.computer_average_power_hint": "Calculée depuis le total d’énergie cumulé de la jauge",
+    "shell.computer_average_power_partial_minutes": "Couvre environ %d min pour l’instant",
+    "shell.computer_average_power_partial_seconds": "Couvre environ %d s pour l’instant",
+    "shell.computer_average_power_collecting": "En attente d’une deuxième lecture cumulée",
+    "shell.computer_average_power_unavailable": "Cette jauge ne publie pas le total cumulé",
+    "p.help_summary_average_power": "L’écart entre deux totaux cumulés, divisé par le nombre de relevés intermédiaires. La jauge ajoute un relevé par seconde : chaque seconde de la fenêtre compte donc autant, et pas seulement les instants interrogés par l’app.",
+    "p.help_formula_average_power": "puissance moyenne = (total cumulé en fin de fenêtre − en début) ÷ (nombre de relevés en fin − en début) ÷ 1000",
+    "p.help_source_average_power": "IOKit PowerTelemetryData.AccumulatedSystemLoad et SystemLoadAccumulatorCount. Les deux n’évoluent qu’à la publication d’une trame par la jauge : la fenêtre couvre donc toujours des trames entières, et sa durée réelle est indiquée ci-dessus.",
+    "p.trend_note_average_power": "Chaque point est une moyenne de fenêtre calculée depuis le total cumulé. Un redémarrage, un recalibrage de la jauge, la veille ou une longue interruption coupent la courbe au lieu de la relier.",
+    "p.help_average_power_window_start": "Total cumulé au début de la fenêtre",
+    "p.help_average_power_window_end": "Total cumulé à la fin de la fenêtre",
+    "p.help_average_power_samples": "Relevés par seconde de la jauge couverts par cette moyenne",
+    "p.help_average_power_span": "Temps réel écoulé entre les deux relevés",
+    "shell.measured_watts": "%.1f W · mesurée"
   }
 }

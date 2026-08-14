@@ -1270,6 +1270,24 @@
     "p.help_summary_time_to_full": "The system gauge's current estimate of the minutes remaining until the battery is full. It appears only while charging and when the reading is valid.",
     "p.help_source_time_to_full": "The headline reads AvgTimeToFull directly. The line independently shows measured AppleRawCurrentCapacity changes; neither is calculated from the other.",
     "p.trend_note_charging_capacity": "The line shows raw mAh capacity while external power is connected. Closed buckets update at the selected range; long sampling gaps remain broken.",
-    "p.charging_no_discharge_data": "Charging · no discharge data"
+    "p.charging_no_discharge_data": "Charging · no discharge data",
+    "shell.computer_average_power_1m": "1-minute average power",
+    "shell.computer_average_power_5m": "5-minute average power",
+    "shell.computer_average_power_10m": "10-minute average power",
+    "shell.computer_average_power_30m": "30-minute average power",
+    "shell.computer_average_power_hint": "Converted from the gauge's accumulated power total",
+    "shell.computer_average_power_partial_minutes": "Covers about %d min so far",
+    "shell.computer_average_power_partial_seconds": "Covers about %d s so far",
+    "shell.computer_average_power_collecting": "Waiting for a second accumulated reading",
+    "shell.computer_average_power_unavailable": "This gauge does not publish the accumulated total",
+    "p.help_summary_average_power": "The difference between two accumulated power totals, divided by the number of readings between them. The gauge adds one reading per second, so every second of the window counts equally instead of only the instants this app happened to poll.",
+    "p.help_formula_average_power": "average power = (window-end accumulated total − window-start accumulated total) ÷ (window-end reading count − window-start reading count) ÷ 1000",
+    "p.help_source_average_power": "IOKit PowerTelemetryData.AccumulatedSystemLoad and SystemLoadAccumulatorCount. Both move only when the gauge publishes a frame, so a window always spans whole frames and its real length is listed above.",
+    "p.trend_note_average_power": "Each point is one window average taken from the accumulated total. A reboot, a gauge recalibration, sleep or a long gap breaks the line instead of bridging across it.",
+    "p.help_average_power_window_start": "Accumulated total at the start of the window",
+    "p.help_average_power_window_end": "Accumulated total at the end of the window",
+    "p.help_average_power_samples": "One-second gauge readings this average covers",
+    "p.help_average_power_span": "Real elapsed time between the two readings",
+    "shell.measured_watts": "%.1f W · measured"
   }
 }

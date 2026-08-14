@@ -456,6 +456,18 @@
       "fr": "L'adaptateur alimente cet ordinateur avec {watts} W",
       "it": "L'alimentatore alimenta questo computer con {watts} W",
       "pt": "O adaptador alimenta este computador com {watts} W"
+    },
+    "shell.measured_watts": {
+      "en": "%.1f W · measured",
+      "zh-Hans": "%.1f W · 实测",
+      "zh-Hant": "%.1f W · 實測",
+      "ja": "%.1f W · 実測値",
+      "ko": "%.1f W · 실측값",
+      "de": "%.1f W · gemessen",
+      "es": "%.1f W · medido",
+      "fr": "%.1f W · mesurée",
+      "it": "%.1f W · misurato",
+      "pt": "%.1f W · medido"
     }
   }
 }

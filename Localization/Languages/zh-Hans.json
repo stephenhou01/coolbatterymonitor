@@ -1270,6 +1270,24 @@
     "p.help_summary_time_to_full": "系统电量计当前给出的充满剩余时间；只在正在充电且读数有效时显示。",
     "p.help_source_time_to_full": "主值直接读取 AvgTimeToFull；折线独立展示 AppleRawCurrentCapacity 的实测变化，两者不会互相推算。",
     "p.trend_note_charging_capacity": "折线展示接通电源期间的原始 mAh 容量变化；按所选时间档的封闭桶更新，较长采样缺口会断线。",
-    "p.charging_no_discharge_data": "充电中，无放电相关数据"
+    "p.charging_no_discharge_data": "充电中，无放电相关数据",
+    "shell.computer_average_power_1m": "1 分钟平均功率",
+    "shell.computer_average_power_5m": "5 分钟平均功率",
+    "shell.computer_average_power_10m": "10 分钟平均功率",
+    "shell.computer_average_power_30m": "30 分钟平均功率",
+    "shell.computer_average_power_hint": "由电量计累计用电总量折算",
+    "shell.computer_average_power_partial_minutes": "目前仅覆盖约 %d 分钟",
+    "shell.computer_average_power_partial_seconds": "目前仅覆盖约 %d 秒",
+    "shell.computer_average_power_collecting": "正在等待第二次累计读数",
+    "shell.computer_average_power_unavailable": "本机电量计不提供累计用电总量",
+    "p.help_summary_average_power": "取两次累计用电总量之差，除以其间的采样次数。电量计每秒累加一次读数，所以窗口内每一秒都等权计入，而不是只算本应用恰好轮询到的瞬间。",
+    "p.help_formula_average_power": "平均功率 =（窗口结束累计总量 − 窗口起始累计总量）÷（窗口结束采样次数 − 窗口起始采样次数）÷ 1000",
+    "p.help_source_average_power": "IOKit PowerTelemetryData.AccumulatedSystemLoad 与 SystemLoadAccumulatorCount。两者只在电量计发布新帧时跳变，所以窗口总是整数个帧，实际跨度已在上方列出。",
+    "p.trend_note_average_power": "每个点都是一次由累计总量折算的窗口均值。重启、电量计重校准、休眠或长时间中断会断开折线，而不是跨过去连成一条。",
+    "p.help_average_power_window_start": "窗口起始时的累计用电总量",
+    "p.help_average_power_window_end": "窗口结束时的累计用电总量",
+    "p.help_average_power_samples": "本次均值覆盖的电量计每秒采样次数",
+    "p.help_average_power_span": "两次读数之间的真实间隔时间",
+    "shell.measured_watts": "%.1f W · 实测"
   }
 }

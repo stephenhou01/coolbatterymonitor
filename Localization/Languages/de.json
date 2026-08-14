@@ -1270,6 +1270,24 @@
     "p.help_summary_time_to_full": "Die aktuelle Systemschätzung der verbleibenden Minuten bis zur Vollladung. Sie erscheint nur beim Laden und mit gültigem Messwert.",
     "p.help_source_time_to_full": "Der Hauptwert liest AvgTimeToFull direkt. Die Linie zeigt unabhängig gemessene Änderungen von AppleRawCurrentCapacity; keiner wird aus dem anderen berechnet.",
     "p.trend_note_charging_capacity": "Die Linie zeigt die rohe mAh-Kapazität bei angeschlossener Stromversorgung. Geschlossene Intervalle folgen dem gewählten Bereich; längere Lücken bleiben unterbrochen.",
-    "p.charging_no_discharge_data": "Ladevorgang · keine Entladedaten"
+    "p.charging_no_discharge_data": "Ladevorgang · keine Entladedaten",
+    "shell.computer_average_power_1m": "Durchschnittsleistung 1 Minute",
+    "shell.computer_average_power_5m": "Durchschnittsleistung 5 Minuten",
+    "shell.computer_average_power_10m": "Durchschnittsleistung 10 Minuten",
+    "shell.computer_average_power_30m": "Durchschnittsleistung 30 Minuten",
+    "shell.computer_average_power_hint": "Aus dem kumulierten Energiezähler der Ladestandsanzeige umgerechnet",
+    "shell.computer_average_power_partial_minutes": "Deckt bisher etwa %d Min. ab",
+    "shell.computer_average_power_partial_seconds": "Deckt bisher etwa %d s ab",
+    "shell.computer_average_power_collecting": "Warten auf einen zweiten kumulierten Messwert",
+    "shell.computer_average_power_unavailable": "Diese Ladestandsanzeige liefert keinen kumulierten Gesamtwert",
+    "p.help_summary_average_power": "Die Differenz zweier kumulierter Gesamtwerte, geteilt durch die Anzahl der Messwerte dazwischen. Die Anzeige addiert einen Messwert pro Sekunde, daher zählt jede Sekunde des Fensters gleich und nicht nur die Augenblicke, in denen diese App abgefragt hat.",
+    "p.help_formula_average_power": "Durchschnittsleistung = (kumulierter Gesamtwert am Fensterende − am Fensteranfang) ÷ (Messwertzahl am Fensterende − am Fensteranfang) ÷ 1000",
+    "p.help_source_average_power": "IOKit PowerTelemetryData.AccumulatedSystemLoad und SystemLoadAccumulatorCount. Beide ändern sich nur, wenn die Anzeige einen Frame veröffentlicht; ein Fenster umfasst daher immer ganze Frames, und die tatsächliche Länge steht oben.",
+    "p.trend_note_average_power": "Jeder Punkt ist ein aus dem kumulierten Gesamtwert berechneter Fenstermittelwert. Neustart, Neukalibrierung der Anzeige, Ruhezustand oder eine lange Lücke trennen die Linie, statt sie zu überbrücken.",
+    "p.help_average_power_window_start": "Kumulierter Gesamtwert am Fensteranfang",
+    "p.help_average_power_window_end": "Kumulierter Gesamtwert am Fensterende",
+    "p.help_average_power_samples": "Sekündliche Messwerte der Anzeige, die dieser Mittelwert abdeckt",
+    "p.help_average_power_span": "Tatsächlich verstrichene Zeit zwischen den beiden Messwerten",
+    "shell.measured_watts": "%.1f W · gemessen"
   }
 }

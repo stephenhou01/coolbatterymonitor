@@ -1270,6 +1270,24 @@
     "p.help_summary_time_to_full": "システムのバッテリーゲージが示す満充電までの残り時間です。充電中で値が有効な場合にのみ表示します。",
     "p.help_source_time_to_full": "主値は AvgTimeToFull を直接読み取ります。線は AppleRawCurrentCapacity の実測変化を別に示し、相互に算出しません。",
     "p.trend_note_charging_capacity": "線は電源接続中の生の mAh 容量変化を示します。選択した範囲の確定バケットで更新し、長い欠測は線を分断します。",
-    "p.charging_no_discharge_data": "充電中・放電データなし"
+    "p.charging_no_discharge_data": "充電中・放電データなし",
+    "shell.computer_average_power_1m": "1分間の平均電力",
+    "shell.computer_average_power_5m": "5分間の平均電力",
+    "shell.computer_average_power_10m": "10分間の平均電力",
+    "shell.computer_average_power_30m": "30分間の平均電力",
+    "shell.computer_average_power_hint": "バッテリー残量計の累積電力量から換算",
+    "shell.computer_average_power_partial_minutes": "現在は約 %d 分のみを対象",
+    "shell.computer_average_power_partial_seconds": "現在は約 %d 秒のみを対象",
+    "shell.computer_average_power_collecting": "2 回目の累積読み取りを待機中",
+    "shell.computer_average_power_unavailable": "このバッテリー残量計は累積電力量を提供しません",
+    "p.help_summary_average_power": "2 回の累積電力量の差を、その間の読み取り回数で割ります。残量計は毎秒 1 回加算するため、アプリが取得した瞬間だけでなく、区間内のすべての秒が等しく反映されます。",
+    "p.help_formula_average_power": "平均電力 =（区間終了時の累積量 − 区間開始時の累積量）÷（区間終了時の読み取り回数 − 区間開始時の読み取り回数）÷ 1000",
+    "p.help_source_average_power": "IOKit の PowerTelemetryData.AccumulatedSystemLoad と SystemLoadAccumulatorCount。いずれも残量計がフレームを公開したときだけ更新されるため、区間は常にフレーム単位で、実際の長さは上に表示されます。",
+    "p.trend_note_average_power": "各点は累積量から換算した区間平均です。再起動、残量計の再校正、スリープ、長い中断があると線をまたいでつながず、そこで分断します。",
+    "p.help_average_power_window_start": "区間開始時の累積電力量",
+    "p.help_average_power_window_end": "区間終了時の累積電力量",
+    "p.help_average_power_samples": "この平均が対象とする残量計の毎秒読み取り回数",
+    "p.help_average_power_span": "2 回の読み取りの間に実際に経過した時間",
+    "shell.measured_watts": "%.1f W · 実測値"
   }
 }
