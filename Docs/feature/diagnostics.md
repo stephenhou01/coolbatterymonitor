@@ -1,0 +1,11 @@
+> 属于 `FEATURE-MAP.md` 的分片。回索引：[FEATURE-MAP.md](../../FEATURE-MAP.md)｜界面反查：[UI-MAP.md](../../UI-MAP.md)
+
+## 进程、诊断与系统核验
+
+| Feature ID | UI 入口 | 权威计算 / 选择 | 采集、状态、持久化 | 复用消费者 | 本地化源 | 测试入口 |
+|---|---|---|---|---|---|---|
+| `feature:process.load-context` | `BatteryMonitor/Views/ProcessListView.swift#ProcessListView`；功率中心；菜单栏进程区 | 排序/聚合：`BatteryMonitor/Models/ProcessInfo.swift#rankedForDisplay`；整机口径：`BatteryMonitor/Services/SystemCPULoad.swift#SystemCPULoad` | `BatteryMonitor/Services/ProcessMonitorService.swift#fetchProcesses` 与 `#topProcesses` | 趋势页、技术页、菜单栏、`BatteryMonitor/Services/BatteryService.swift#updateProcesses` 洞察上下文 | `Localization/Sources/trends/process-list.json`；`technical/power-center.json`；`menubar/dashboard.json` | `QATests/TestKit/Sources/MainMetrics/main.swift` |
+| `feature:diagnostics.insights` | `BatteryMonitor/Views/InsightCards.swift#HealthDiagnosisCard` 等四类卡 | `BatteryMonitor/Services/InsightEngine.swift#InsightEngine` | `BatteryMonitor/Services/BatteryService.swift#insight` 每 30 秒或切语言重算；输入含 SOC 历史和进程上下文 | 诊断页、状态提示 | `Localization/Sources/diagnostics/insights.json` | `QATests/TestKit/Sources/MainMetrics/main.swift` |
+| `feature:system.workbench` | `BatteryMonitor/Views/SystemDataWorkbenchView.swift#SystemDataWorkbenchView` | 元数据/换算：`BatteryMonitor/Models/SystemDataSnapshot.swift#SystemFieldCatalog` 与 `#SystemFieldValueConversion` | `BatteryMonitor/Services/SystemDataCollector.swift#collect`；`BatteryMonitor/Services/BatteryService.swift#systemDataSnapshot` | 技术页核验台、诊断异常汇总 | `Localization/Sources/technical/system-workbench.json`；`catalogs/system-fields.json`；`diagnostics/system-anomalies.json` | `QATests/TestKit/Sources/Localization/main.swift`；`Scripts/generate-system-field-catalog.py` |
+| `feature:telemetry.history` | 实时监控及总览帮助的 10 分钟 / 1 小时 / 24 小时趋势 | `BatteryMonitor/Models/TelemetryHistoryArchive.swift#appending`、`#retainedForCharts`、`#mergedHistory`；输入电压/电流按连接 epoch 分段，质量合并从严，任一 estimated 不升级 stable | `BatteryService` 每 10 秒从当前缓存生成 `RealtimeDataPoint`，不触发完整硬件读取；电池、充电、输入和整机功率分别保存 optional quality/origin，旧缓存缺字段保持 nil | `RealtimeMonitorView`、帮助抽屉趋势、总览六张原始电气卡 | `Localization/Sources/trends/realtime-monitor.json`；`overview/battery-status.json`；`shared/help.json` | `QATests/TestKit/Sources/MainMetrics/main.swift`；`QATests/TestKit/Sources/Snapshots/OverviewMetricSnapshotHarness.swift` |
+

@@ -68,6 +68,16 @@ STALE_REFERENCES = (
 
 ENTRY_MAX_LINES = 100
 ENTRY_MAX_BYTES = 12_000
+
+# 渐进式披露：顶层地图只保留路由表，正文放分片。
+# 上限按 ≈3k token 折算（中文 UTF-8 约 3 字节/字）。
+SHARD_DIRS = {
+    "UI-MAP.md": "Docs/ui",
+    "FEATURE-MAP.md": "Docs/feature",
+}
+SHARD_MAX_BYTES = 13_000
+INDEX_MAX_BYTES = 6_000
+
 ROUTER_REFERENCES = (
     "UI-MAP.md",
     "FEATURE-MAP.md",
@@ -106,6 +116,20 @@ def read(relative: str) -> str:
     return (ROOT / relative).read_text(encoding="utf-8")
 
 
+def shard_paths(index_name: str) -> list[Path]:
+    directory = ROOT / SHARD_DIRS[index_name]
+    if not directory.is_dir():
+        return []
+    return sorted(directory.glob("*.md"))
+
+
+def map_text(index_name: str) -> str:
+    """索引 + 全部分片的合并文本；既有校验逻辑照旧消费全量正文。"""
+    parts = [read(index_name)]
+    parts.extend(path.read_text(encoding="utf-8") for path in shard_paths(index_name))
+    return "\n".join(parts)
+
+
 def resolve_doc_path(raw_path: str) -> Path:
     candidate = ROOT / raw_path
     if candidate.exists():
@@ -142,7 +166,10 @@ def check_active_references(failures: list[str]) -> None:
         if "QA-RUNBOOK.md" not in read(relative):
             failures.append(f"{relative} does not link QA-RUNBOOK.md")
 
-    for relative in ACTIVE_TEXT:
+    active_files = list(ACTIVE_TEXT)
+    for index_name in SHARD_DIRS:
+        active_files.extend(path.relative_to(ROOT).as_posix() for path in shard_paths(index_name))
+    for relative in active_files:
         path = ROOT / relative
         if not path.is_file():
             continue
@@ -162,9 +189,39 @@ def check_active_references(failures: list[str]) -> None:
         failures.append(".gitignore still ignores the whole QATests tree")
 
 
+def check_shards(failures: list[str]) -> int:
+    shard_total = 0
+    for index_name, directory in SHARD_DIRS.items():
+        index_text = read(index_name)
+        index_bytes = len(index_text.encode("utf-8"))
+        if index_bytes > INDEX_MAX_BYTES:
+            failures.append(
+                f"{index_name} 不再是瘦索引：{index_bytes} 字节 > {INDEX_MAX_BYTES}，把正文移进 {directory}/"
+            )
+        paths = shard_paths(index_name)
+        if not paths:
+            failures.append(f"{index_name} 缺少分片目录或分片为空：{directory}/")
+            continue
+        shard_total += len(paths)
+        for path in paths:
+            relative = path.relative_to(ROOT).as_posix()
+            size = len(path.read_text(encoding="utf-8").encode("utf-8"))
+            if size > SHARD_MAX_BYTES:
+                failures.append(
+                    f"分片超过 ≈3k token 上限，必须再拆：{relative} {size} 字节 > {SHARD_MAX_BYTES}"
+                )
+            if relative not in index_text:
+                failures.append(f"分片没有被 {index_name} 路由表链接，将永远查不到：{relative}")
+        pattern = re.compile(rf"({re.escape(directory)}/[A-Za-z0-9_.-]+\.md)")
+        for referenced in sorted(set(pattern.findall(index_text))):
+            if not (ROOT / referenced).is_file():
+                failures.append(f"{index_name} 路由表指向不存在的分片：{referenced}")
+    return shard_total
+
+
 def check_code_map(failures: list[str]) -> int:
     code_map = read("CODE-MAP.md")
-    ui_map = read("UI-MAP.md")
+    ui_map = map_text("UI-MAP.md")
     production_files = sorted((ROOT / "BatteryMonitor").rglob("*.swift"))
     coverage_text = code_map + "\n" + ui_map
     for path in production_files:
@@ -178,8 +235,8 @@ def check_code_map(failures: list[str]) -> int:
 
 
 def check_feature_map(failures: list[str]) -> tuple[int, int, int]:
-    feature_map = read("FEATURE-MAP.md")
-    ui_map = read("UI-MAP.md")
+    feature_map = map_text("FEATURE-MAP.md")
+    ui_map = map_text("UI-MAP.md")
     definitions = FEATURE_ROW.findall(feature_map)
     counts = Counter(definitions)
     for feature_id, count in sorted(counts.items()):
@@ -193,23 +250,30 @@ def check_feature_map(failures: list[str]) -> tuple[int, int, int]:
     for feature_id in sorted(defined - referenced):
         failures.append(f"FEATURE-MAP.md row is not reachable from UI-MAP.md: {feature_id}")
 
+    # 逐文件扫描锚点，保证报错里的文件名和行号仍然可直接跳转。
     anchors: set[tuple[str, str]] = set()
-    for line_number, line in enumerate(feature_map.splitlines(), 1):
-        current_path = None
-        for token in INLINE_CODE.findall(line):
-            full_anchor = FEATURE_ANCHOR.fullmatch(token)
-            if full_anchor:
-                current_path, symbol = full_anchor.groups()
-                anchors.add((current_path, symbol))
-                continue
-            inherited = re.fullmatch(r"#([A-Za-z_][A-Za-z0-9_]*)", token)
-            if inherited:
-                if current_path is None:
-                    failures.append(
-                        f"orphan inherited feature symbol at FEATURE-MAP.md:{line_number}: {token}"
-                    )
-                else:
-                    anchors.add((current_path, inherited.group(1)))
+    feature_sources: list[tuple[str, str]] = [("FEATURE-MAP.md", read("FEATURE-MAP.md"))]
+    feature_sources.extend(
+        (path.relative_to(ROOT).as_posix(), path.read_text(encoding="utf-8"))
+        for path in shard_paths("FEATURE-MAP.md")
+    )
+    for source_name, source_text in feature_sources:
+        for line_number, line in enumerate(source_text.splitlines(), 1):
+            current_path = None
+            for token in INLINE_CODE.findall(line):
+                full_anchor = FEATURE_ANCHOR.fullmatch(token)
+                if full_anchor:
+                    current_path, symbol = full_anchor.groups()
+                    anchors.add((current_path, symbol))
+                    continue
+                inherited = re.fullmatch(r"#([A-Za-z_][A-Za-z0-9_]*)", token)
+                if inherited:
+                    if current_path is None:
+                        failures.append(
+                            f"orphan inherited feature symbol at {source_name}:{line_number}: {token}"
+                        )
+                    else:
+                        anchors.add((current_path, inherited.group(1)))
 
     sorted_anchors = sorted(anchors)
     for raw_path, symbol in sorted_anchors:
@@ -250,7 +314,7 @@ def check_ui_localization_keys(failures: list[str]) -> int:
 
     ui_tokens = {
         token
-        for token in INLINE_CODE.findall(read("UI-MAP.md"))
+        for token in INLINE_CODE.findall(map_text("UI-MAP.md"))
         if LOCALIZATION_KEY.fullmatch(token)
     } - UI_NON_LOCALIZATION_TOKENS
     for key in sorted(ui_tokens - authority_keys):
@@ -267,6 +331,7 @@ def main() -> None:
         raise SystemExit(1)
 
     check_entry_size(failures)
+    shard_count = check_shards(failures)
     check_active_references(failures)
     swift_count = check_code_map(failures)
     feature_count, anchor_count, feature_file_count = check_feature_map(failures)
@@ -279,6 +344,7 @@ def main() -> None:
 
     print(
         "渐进式文档检查通过："
+        f"{shard_count} 个地图分片均在 3k token 内且可从路由表到达，"
         f"{swift_count} 个生产 Swift 文件已入图，"
         f"{feature_count} 个 Feature ID 可从 UI 到达，"
         f"{anchor_count} 个代码符号锚点可解析，"
