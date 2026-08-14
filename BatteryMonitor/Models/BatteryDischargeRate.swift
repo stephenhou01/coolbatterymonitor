@@ -67,6 +67,7 @@ enum BatteryDischargeRate {
                 ? archivedObservationGap
                 : rawObservationGap
             if point.timestamp.timeIntervalSince(previous.timestamp) > gapLimit { return true }
+            if point.rawMaxCapacity != previous.rawMaxCapacity { return true }
             guard let previousCapacity = previous.rawCurrentCapacity,
                   let currentCapacity = point.rawCurrentCapacity else { return true }
             // A rising counter means charging or gauge recalibration. Either way,

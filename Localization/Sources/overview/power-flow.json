@@ -9,29 +9,105 @@
     ]
   },
   "strings": {
+    "shell.battery_voltage": {
+      "en": "Voltage", "zh-Hans": "电压", "zh-Hant": "電壓", "ja": "電圧", "ko": "전압",
+      "de": "Spannung", "es": "Voltaje", "fr": "Tension", "it": "Tensione", "pt": "Tensão"
+    },
+    "shell.state_connected_rating": {
+      "en": "Power connected · Negotiated limit {watts}W", "zh-Hans": "已连接电源 · 协商上限{watts}W", "zh-Hant": "已連接電源 · 協商上限{watts}W", "ja": "電源接続済み · ネゴシエート上限{watts}W", "ko": "전원 연결됨 · 협상 한도 {watts}W",
+      "de": "Netzteil verbunden · Ausgehandeltes Limit {watts} W", "es": "Alimentación conectada · Límite negociado {watts} W", "fr": "Alimentation connectée · Limite négociée {watts} W", "it": "Alimentazione collegata · Limite negoziato {watts} W", "pt": "Energia ligada · Limite negociado {watts} W"
+    },
+    "shell.state_charging_observed": {
+      "en": "Charging detected", "zh-Hans": "正在充电", "zh-Hant": "正在充電", "ja": "充電中", "ko": "충전 중",
+      "de": "Laden erkannt", "es": "Carga detectada", "fr": "Charge détectée", "it": "Ricarica rilevata", "pt": "Carregamento detetado"
+    },
+    "shell.state_direction_confirmed": {
+      "en": "Charge direction confirmed", "zh-Hans": "充电方向已确认", "zh-Hant": "充電方向已確認", "ja": "充電方向を確認済み", "ko": "충전 방향 확인됨",
+      "de": "Laderichtung bestätigt", "es": "Dirección de carga confirmada", "fr": "Sens de charge confirmé", "it": "Direzione di carica confermata", "pt": "Direção de carga confirmada"
+    },
+    "shell.state_stable_high": {
+      "en": "Stable charging · High confidence", "zh-Hans": "稳定充电 · 高可信", "zh-Hant": "穩定充電 · 高可信", "ja": "安定して充電中 · 高信頼", "ko": "안정적 충전 · 높은 신뢰도",
+      "de": "Stabiles Laden · Hohe Zuverlässigkeit", "es": "Carga estable · Alta fiabilidad", "fr": "Charge stable · Fiabilité élevée", "it": "Ricarica stabile · Affidabilità alta", "pt": "Carregamento estável · Alta fiabilidade"
+    },
+    "shell.state_data_conflict": {
+      "en": "Power data conflict", "zh-Hans": "电源数据冲突", "zh-Hant": "電源資料衝突", "ja": "電源データが競合", "ko": "전원 데이터 충돌",
+      "de": "Konflikt bei Leistungsdaten", "es": "Conflicto de datos de potencia", "fr": "Conflit de données de puissance", "it": "Conflitto nei dati di potenza", "pt": "Conflito nos dados de potência"
+    },
+    "shell.waiting_system_reading": {
+      "en": "Waiting for a new system reading", "zh-Hans": "等待系统新读数", "zh-Hant": "等待系統新讀數", "ja": "システムの新しい読み取りを待機中", "ko": "새 시스템 판독값 대기 중",
+      "de": "Warten auf neuen Systemwert", "es": "Esperando una nueva lectura del sistema", "fr": "En attente d’une nouvelle mesure système", "it": "In attesa di una nuova lettura di sistema", "pt": "A aguardar uma nova leitura do sistema"
+    },
+    "shell.current_changing_hint": {
+      "en": "Current is changing; power appears after it settles", "zh-Hans": "电流变化中，待稳定后出数", "zh-Hant": "電流變化中，待穩定後顯示數值", "ja": "電流が変化中です。安定後に電力を表示します", "ko": "전류 변화 중, 안정된 후 전력을 표시합니다",
+      "de": "Strom ändert sich; Leistung folgt nach Stabilisierung", "es": "La corriente está cambiando; la potencia aparecerá al estabilizarse", "fr": "Le courant varie ; la puissance s’affichera après stabilisation", "it": "La corrente sta cambiando; la potenza apparirà dopo la stabilizzazione", "pt": "A corrente está a mudar; a potência surge após estabilizar"
+    },
+    "shell.stabilizing_countdown": {
+      "en": "Data stabilizing · about {seconds}s remaining", "zh-Hans": "数据稳定中，预计约{seconds}秒后出数", "zh-Hant": "資料穩定中，預計約{seconds}秒後顯示數值", "ja": "データ安定化中 · あと約{seconds}秒", "ko": "데이터 안정화 중 · 약 {seconds}초 남음",
+      "de": "Daten stabilisieren sich · noch etwa {seconds} s", "es": "Estabilizando datos · quedan unos {seconds} s", "fr": "Stabilisation des données · environ {seconds} s", "it": "Dati in stabilizzazione · circa {seconds} s", "pt": "Dados a estabilizar · cerca de {seconds} s"
+    },
+    "shell.direction_progress": {
+      "en": "Measuring net average power · {elapsed}/{target}s", "zh-Hans": "净平均功率测量中 · {elapsed}/{target}秒", "zh-Hant": "淨平均功率測量中 · {elapsed}/{target}秒", "ja": "正味平均電力を測定中 · {elapsed}/{target}秒", "ko": "순 평균 전력 측정 중 · {elapsed}/{target}초",
+      "de": "Netto-Durchschnittsleistung wird gemessen · {elapsed}/{target} s", "es": "Midiendo potencia media neta · {elapsed}/{target} s", "fr": "Mesure de la puissance moyenne nette · {elapsed}/{target} s", "it": "Misurazione della potenza media netta · {elapsed}/{target} s", "pt": "A medir a potência média líquida · {elapsed}/{target} s"
+    },
+    "shell.net_average_high": {
+      "en": "Two new Gauge frames confirmed · High confidence", "zh-Hans": "两个新 Gauge 帧已确认 · 高可信", "zh-Hant": "兩個新 Gauge 幀已確認 · 高可信", "ja": "2つの新しい Gauge フレームを確認済み · 高信頼", "ko": "새 Gauge 프레임 2개 확인됨 · 높은 신뢰도",
+      "de": "Zwei neue Gauge-Frames bestätigt · Hohe Zuverlässigkeit", "es": "Dos fotogramas Gauge nuevos confirmados · Alta fiabilidad", "fr": "Deux nouvelles trames Gauge confirmées · Fiabilité élevée", "it": "Due nuovi frame Gauge confermati · Affidabilità alta", "pt": "Dois novos frames Gauge confirmados · Alta fiabilidade"
+    },
+    "shell.data_conflict_no_value": {
+      "en": "Data conflict; no precise value", "zh-Hans": "数据冲突，暂不输出精确值", "zh-Hant": "資料衝突，暫不輸出精確值", "ja": "データが競合しているため正確な値は表示しません", "ko": "데이터 충돌로 정확한 값을 표시하지 않습니다",
+      "de": "Datenkonflikt; kein genauer Wert", "es": "Conflicto de datos; sin valor preciso", "fr": "Conflit de données ; aucune valeur précise", "it": "Conflitto dati; nessun valore preciso", "pt": "Conflito de dados; sem valor exato"
+    },
+    "shell.data_unavailable": {
+      "en": "Power measurement unavailable", "zh-Hans": "功率测量暂不可用", "zh-Hant": "功率測量暫不可用", "ja": "電力測定を利用できません", "ko": "전력 측정을 사용할 수 없음",
+      "de": "Leistungsmessung nicht verfügbar", "es": "Medición de potencia no disponible", "fr": "Mesure de puissance indisponible", "it": "Misurazione potenza non disponibile", "pt": "Medição de potência indisponível"
+    },
+    "shell.current_observation_age": {
+      "en": "Current system reading · updated {seconds}s ago", "zh-Hans": "当前系统读数 · 更新于{seconds}秒前", "zh-Hant": "目前系統讀數 · 更新於{seconds}秒前", "ja": "現在のシステム値 · {seconds}秒前に更新", "ko": "현재 시스템 판독값 · {seconds}초 전 업데이트",
+      "de": "Aktueller Systemwert · vor {seconds} s aktualisiert", "es": "Lectura actual del sistema · actualizada hace {seconds} s", "fr": "Mesure système actuelle · mise à jour il y a {seconds} s", "it": "Lettura di sistema attuale · aggiornata {seconds} s fa", "pt": "Leitura atual do sistema · atualizada há {seconds} s"
+    },
+    "shell.previous_observation_expected": {
+      "en": "Previous system reading · may lag · new reading in about {seconds}s", "zh-Hans": "上一系统读数 · 可能滞后 · 预计约{seconds}秒获得新读数", "zh-Hant": "上一系統讀數 · 可能延遲 · 預計約{seconds}秒取得新讀數", "ja": "前回のシステム値 · 遅延の可能性 · 約{seconds}秒で更新予定", "ko": "이전 시스템 판독값 · 지연 가능 · 약 {seconds}초 후 새 판독값 예상",
+      "de": "Vorheriger Systemwert · kann verzögert sein · neuer Wert in etwa {seconds} s", "es": "Lectura anterior · puede tener retraso · nueva lectura en unos {seconds} s", "fr": "Mesure système précédente · retard possible · nouvelle mesure dans environ {seconds} s", "it": "Lettura di sistema precedente · possibile ritardo · nuova lettura tra circa {seconds} s", "pt": "Leitura anterior do sistema · pode ter atraso · nova leitura em cerca de {seconds} s"
+    },
+    "shell.previous_observation_delayed": {
+      "en": "Previous system reading · may lag", "zh-Hans": "上一系统读数 · 可能滞后", "zh-Hant": "上一系統讀數 · 可能延遲", "ja": "前回のシステム値 · 遅延の可能性", "ko": "이전 시스템 판독값 · 지연 가능",
+      "de": "Vorheriger Systemwert · kann verzögert sein", "es": "Lectura anterior del sistema · puede tener retraso", "fr": "Mesure système précédente · retard possible", "it": "Lettura di sistema precedente · possibile ritardo", "pt": "Leitura anterior do sistema · pode ter atraso"
+    },
+    "shell.net_average_power": {
+      "en": "Stable battery power", "zh-Hans": "稳定电池功率", "zh-Hant": "穩定電池功率", "ja": "安定したバッテリー電力", "ko": "안정된 배터리 전력",
+      "de": "Stabile Batterieleistung", "es": "Potencia estable de la batería", "fr": "Puissance stable de la batterie", "it": "Potenza stabile della batteria", "pt": "Potência estável da bateria"
+    },
+    "shell.stabilizing_hint": {
+      "en": "Data stabilizing; power pending", "zh-Hans": "数据稳定中，预计稍后出数", "zh-Hant": "資料穩定中，預計稍後顯示數值", "ja": "データ安定化中。電力は計測待ちです", "ko": "데이터 안정화 중, 전력 측정 대기",
+      "de": "Daten stabilisieren sich; Leistung folgt", "es": "Estabilizando datos; potencia pendiente", "fr": "Stabilisation des données ; puissance en attente", "it": "Dati in stabilizzazione; potenza in attesa", "pt": "Dados a estabilizar; potência pendente"
+    },
+    "shell.direction_confirmed_hint": {
+      "en": "Direction confirmed; measuring net average power", "zh-Hans": "方向已确认，正在测量净平均功率", "zh-Hant": "方向已確認，正在測量淨平均功率", "ja": "方向確認済み。正味平均電力を測定中", "ko": "방향 확인됨, 순 평균 전력 측정 중",
+      "de": "Richtung bestätigt; Netto-Durchschnitt wird gemessen", "es": "Dirección confirmada; midiendo potencia media neta", "fr": "Sens confirmé ; mesure de la puissance moyenne nette", "it": "Direzione confermata; misurazione della potenza media netta", "pt": "Direção confirmada; a medir a potência média líquida"
+    },
     "shell.adapter_output_power": {
-      "en": "Adapter output power",
-      "zh-Hans": "适配器输出功率",
-      "zh-Hant": "轉接器輸出功率",
-      "ja": "アダプタ出力電力",
-      "ko": "어댑터 출력 전력",
-      "de": "Netzteil-Ausgangsleistung",
-      "es": "Potencia de salida del adaptador",
-      "fr": "Puissance de sortie de l’adaptateur",
-      "it": "Potenza in uscita dell’alimentatore",
-      "pt": "Potência de saída do adaptador"
+      "en": "Charger live output power",
+      "zh-Hans": "充电器实时输出功率",
+      "zh-Hant": "充電器即時輸出功率",
+      "ja": "充電器のリアルタイム出力電力",
+      "ko": "충전기 실시간 출력 전력",
+      "de": "Live-Ausgangsleistung des Ladegeräts",
+      "es": "Potencia de salida del cargador",
+      "fr": "Puissance de sortie du chargeur",
+      "it": "Potenza di uscita del caricatore",
+      "pt": "Potência de saída do carregador"
     },
     "shell.whole_mac_input": {
-      "en": "Whole-computer live input",
-      "zh-Hans": "整机实时输入",
-      "zh-Hant": "整機即時輸入",
-      "ja": "コンピュータ全体の実入力",
-      "ko": "컴퓨터 전체 실시간 입력",
-      "de": "Live-Eingang des gesamten Computers",
-      "es": "Entrada en vivo de todo el equipo",
-      "fr": "Entrée en direct de l’ordinateur entier",
-      "it": "Ingresso live dell’intero computer",
-      "pt": "Entrada em tempo real de todo o computador"
+      "en": "Current charger output power",
+      "zh-Hans": "充电器当前实时输出功率",
+      "zh-Hant": "充電器目前即時輸出功率",
+      "ja": "充電器の現在のリアルタイム出力電力",
+      "ko": "충전기 현재 실시간 출력 전력",
+      "de": "Aktuelle Ausgangsleistung des Ladegeräts",
+      "es": "Potencia de salida actual del cargador",
+      "fr": "Puissance de sortie actuelle du chargeur",
+      "it": "Potenza di uscita attuale del caricatore",
+      "pt": "Potência de saída atual do carregador"
     },
     "shell.state_full": {
       "en": "Fully charged · running on the adapter",
@@ -178,28 +254,172 @@
       "pt": "Este computador não informa a corrente da bateria, portanto só é exibido o consumo total"
     },
     "shell.flow_forecast_measured": {
-      "en": "≈ is a forecast from the last two minutes of measured speed; the slowdown near a full charge is not modelled",
-      "zh-Hans": "≈ 按最近两分钟实测速度预测，未计入接近满电时的降速",
-      "zh-Hant": "≈ 依最近兩分鐘實測速度預測，未計入接近滿電時的降速",
-      "ja": "≈ は直近2分間の実測速度による予測です。満充電間際の減速は考慮していません",
-      "ko": "≈는 최근 2분간 실측 속도로 계산한 예측이며, 완충 직전 감속은 반영하지 않습니다",
-      "de": "≈ ist eine Prognose aus der in den letzten zwei Minuten gemessenen Geschwindigkeit; die Verlangsamung nahe der Volladung ist nicht berücksichtigt",
-      "es": "≈ es una previsión basada en la velocidad medida en los últimos dos minutos; no incluye la desaceleración cerca de la carga completa",
-      "fr": "≈ est une prévision basée sur la vitesse mesurée ces deux dernières minutes ; le ralentissement près de la charge complète n'est pas pris en compte",
-      "it": "≈ è una previsione basata sulla velocità misurata negli ultimi due minuti; non tiene conto del rallentamento vicino alla carica completa",
-      "pt": "≈ é uma previsão a partir da velocidade medida nos últimos dois minutos; não inclui a desaceleração perto da carga completa"
+      "en": "≈ is a forecast from the last two minutes of stable speed; the slowdown near a full charge is not modelled",
+      "zh-Hans": "≈ 按最近两分钟稳定速度预测，未计入接近满电时的降速",
+      "zh-Hant": "≈ 依最近兩分鐘穩定速度預測，未計入接近滿電時的降速",
+      "ja": "≈ は直近2分間の安定した速度による予測です。満充電間際の減速は考慮していません",
+      "ko": "≈는 최근 2분간 안정 속도로 계산한 예측이며, 완충 직전 감속은 반영하지 않습니다",
+      "de": "≈ ist eine Prognose aus der stabilen Geschwindigkeit der letzten zwei Minuten; die Verlangsamung nahe der Vollladung ist nicht berücksichtigt",
+      "es": "≈ es una previsión basada en la velocidad estable de los últimos dos minutos; no incluye la desaceleración cerca de la carga completa",
+      "fr": "≈ est une prévision basée sur la vitesse stable de ces deux dernières minutes ; le ralentissement près de la charge complète n'est pas pris en compte",
+      "it": "≈ è una previsione basata sulla velocità stabile degli ultimi due minuti; non tiene conto del rallentamento vicino alla carica completa",
+      "pt": "≈ é uma previsão a partir da velocidade estável dos últimos dois minutos; não inclui a desaceleração perto da carga completa"
     },
     "shell.flow_forecast_derived": {
-      "en": "≈ is calculated from the present current; it reads high just after plugging in and switches to measured after about two minutes",
-      "zh-Hans": "≈ 按当前电流推算，刚插电时会偏高，约两分钟后转为实测",
-      "zh-Hant": "≈ 依目前電流推算，剛插電時會偏高，約兩分鐘後轉為實測",
-      "ja": "≈ は現在の電流からの推算です。接続直後は高めに出ますが、約2分後に実測へ切り替わります",
-      "ko": "≈는 현재 전류로 추산한 값입니다. 연결 직후에는 높게 나오며 약 2분 후 실측으로 전환됩니다",
-      "de": "≈ wird aus dem aktuellen Strom berechnet; direkt nach dem Anschließen fällt der Wert zu hoch aus und wechselt nach etwa zwei Minuten zur Messung",
-      "es": "≈ se calcula a partir de la corriente actual; resulta alto justo después de conectar y pasa a valores medidos tras unos dos minutos",
-      "fr": "≈ est calculé à partir du courant actuel ; la valeur est élevée juste après le branchement et passe à la mesure après environ deux minutes",
-      "it": "≈ è calcolato dalla corrente attuale; risulta alto subito dopo il collegamento e passa alla misura dopo circa due minuti",
-      "pt": "≈ é calculado a partir da corrente atual; fica alto logo após conectar e passa para o valor medido após cerca de dois minutos"
+      "en": "≈ is calculated from the present current; it reads high just after plugging in and switches to a stable value after about two minutes",
+      "zh-Hans": "≈ 按当前电流估算，刚插电时可能偏高，约两分钟后转为稳定值",
+      "zh-Hant": "≈ 依目前電流估算，剛插電時可能偏高，約兩分鐘後轉為穩定值",
+      "ja": "≈ は現在の電流からの推定値です。接続直後は高めに出ることがあり、約2分後に安定値へ切り替わります",
+      "ko": "≈는 현재 전류로 추정한 값입니다. 연결 직후에는 높을 수 있으며 약 2분 후 안정값으로 전환됩니다",
+      "de": "≈ wird aus dem aktuellen Strom geschätzt; direkt nach dem Anschließen kann der Wert zu hoch sein und wechselt nach etwa zwei Minuten zu einem stabilen Wert",
+      "es": "≈ se estima a partir de la corriente actual; puede resultar alto justo después de conectar y pasa a un valor estable tras unos dos minutos",
+      "fr": "≈ est estimé à partir du courant actuel ; la valeur peut être élevée juste après le branchement et devient stable après environ deux minutes",
+      "it": "≈ è stimato dalla corrente attuale; può risultare alto subito dopo il collegamento e passa a un valore stabile dopo circa due minuti",
+      "pt": "≈ é estimado a partir da corrente atual; pode ficar alto logo após conectar e passa a um valor estável após cerca de dois minutos"
+    },
+    "shell.state_connection_checking": {
+      "en": "Confirming the power connection",
+      "zh-Hans": "正在确认电源连接",
+      "zh-Hant": "正在確認電源連線",
+      "ja": "電源接続を確認中",
+      "ko": "전원 연결 확인 중",
+      "de": "Stromverbindung wird bestätigt",
+      "es": "Confirmando la conexión de energía",
+      "fr": "Confirmation de la connexion électrique",
+      "it": "Verifica della connessione di alimentazione",
+      "pt": "Confirmando a ligação de energia"
+    },
+    "shell.state_flow_checking": {
+      "en": "Connected · confirming battery flow",
+      "zh-Hans": "已连接 · 正在确认电池流向",
+      "zh-Hant": "已連線 · 正在確認電池流向",
+      "ja": "接続済み · バッテリーの流れを確認中",
+      "ko": "연결됨 · 배터리 흐름 확인 중",
+      "de": "Verbunden · Akkufluss wird bestätigt",
+      "es": "Conectado · confirmando el flujo de la batería",
+      "fr": "Connecté · confirmation du flux de la batterie",
+      "it": "Collegato · verifica del flusso batteria",
+      "pt": "Ligado · confirmando o fluxo da bateria"
+    },
+    "shell.state_supply_unstable": {
+      "en": "Connected · unstable power delivery",
+      "zh-Hans": "已连接 · 供电不稳定",
+      "zh-Hant": "已連線 · 供電不穩定",
+      "ja": "接続済み · 給電が不安定",
+      "ko": "연결됨 · 전원 공급 불안정",
+      "de": "Verbunden · instabile Stromversorgung",
+      "es": "Conectado · suministro inestable",
+      "fr": "Connecté · alimentation instable",
+      "it": "Collegato · alimentazione instabile",
+      "pt": "Ligado · alimentação instável"
+    },
+    "shell.observed_value": {
+      "en": "Estimated value",
+      "zh-Hans": "估算值",
+      "zh-Hant": "估算值",
+      "ja": "推定値",
+      "ko": "추정값",
+      "de": "Schätzwert",
+      "es": "Valor estimado",
+      "fr": "Valeur estimée",
+      "it": "Valore stimato",
+      "pt": "Valor estimado"
+    },
+    "shell.refresh_paused": {
+      "en": "Live refresh is paused",
+      "zh-Hans": "实时刷新已暂停",
+      "zh-Hant": "即時重新整理已暫停",
+      "ja": "リアルタイム更新は一時停止中",
+      "ko": "실시간 새로 고침 일시 정지됨",
+      "de": "Live-Aktualisierung pausiert",
+      "es": "Actualización en vivo pausada",
+      "fr": "Actualisation en direct en pause",
+      "it": "Aggiornamento live in pausa",
+      "pt": "Atualização em tempo real pausada"
+    },
+    "shell.evidence_countdown": {
+      "en": "Evidence %d%% · at least %d s more",
+      "zh-Hans": "证据置信度 %d%% · 最快还需约 %d 秒",
+      "zh-Hant": "證據信心度 %d%% · 最快還需約 %d 秒",
+      "ja": "証拠信頼度 %d%% · 最短あと約 %d 秒",
+      "ko": "증거 신뢰도 %d%% · 최소 약 %d초 더 필요",
+      "de": "Evidenz %d%% · mindestens noch %d s",
+      "es": "Evidencia %d%% · al menos %d s más",
+      "fr": "Preuves %d%% · encore au moins %d s",
+      "it": "Evidenza %d%% · almeno altri %d s",
+      "pt": "Evidência %d%% · pelo menos mais %d s"
+    },
+    "shell.evidence_waiting": {
+      "en": "Evidence %d%% · waiting for new data",
+      "zh-Hans": "证据置信度 %d%% · 仍在等待新读数",
+      "zh-Hant": "證據信心度 %d%% · 仍在等待新讀數",
+      "ja": "証拠信頼度 %d%% · 新しいデータを待機中",
+      "ko": "증거 신뢰도 %d%% · 새 데이터 대기 중",
+      "de": "Evidenz %d%% · wartet auf neue Daten",
+      "es": "Evidencia %d%% · esperando nuevos datos",
+      "fr": "Preuves %d%% · attente de nouvelles données",
+      "it": "Evidenza %d%% · in attesa di nuovi dati",
+      "pt": "Evidência %d%% · aguardando novos dados"
+    },
+    "shell.observed_watts": {
+      "en": "About %.1f W · estimated",
+      "zh-Hans": "约 %.1f W · 估算值",
+      "zh-Hant": "約 %.1f W · 估算值",
+      "ja": "約 %.1f W · 推定値",
+      "ko": "약 %.1f W · 추정값",
+      "de": "Ca. %.1f W · Schätzwert",
+      "es": "Aprox. %.1f W · estimado",
+      "fr": "Environ %.1f W · estimée",
+      "it": "Circa %.1f W · stimato",
+      "pt": "Cerca de %.1f W · estimado"
+    },
+    "shell.stable_watts": {
+      "en": "%.1f W · stable",
+      "zh-Hans": "%.1f W · 稳定值",
+      "zh-Hant": "%.1f W · 穩定值",
+      "ja": "%.1f W · 安定値",
+      "ko": "%.1f W · 안정값",
+      "de": "%.1f W · stabil",
+      "es": "%.1f W · estable",
+      "fr": "%.1f W · stable",
+      "it": "%.1f W · stabile",
+      "pt": "%.1f W · estável"
+    },
+    "shell.confidence": {
+      "en": "Confirming · evidence %d%%",
+      "zh-Hans": "确认中 · 证据置信度 %d%%",
+      "zh-Hant": "確認中 · 證據信心度 %d%%",
+      "ja": "確認中 · 証拠信頼度 %d%%",
+      "ko": "확인 중 · 증거 신뢰도 %d%%",
+      "de": "Bestätigung · Evidenz %d%%",
+      "es": "Confirmando · evidencia %d%%",
+      "fr": "Confirmation · preuves %d%%",
+      "it": "Verifica · evidenza %d%%",
+      "pt": "Confirmando · evidência %d%%"
+    },
+    "shell.short_checking": {
+      "en": "checking",
+      "zh-Hans": "确认中",
+      "zh-Hant": "確認中",
+      "ja": "確認中",
+      "ko": "확인 중",
+      "de": "prüft",
+      "es": "comprobando",
+      "fr": "vérification",
+      "it": "verifica",
+      "pt": "verificando"
+    },
+    "shell.short_supply_unstable": {
+      "en": "unstable power",
+      "zh-Hans": "供电不稳",
+      "zh-Hant": "供電不穩",
+      "ja": "給電不安定",
+      "ko": "전원 불안정",
+      "de": "Strom instabil",
+      "es": "energía inestable",
+      "fr": "alimentation instable",
+      "it": "alimentazione instabile",
+      "pt": "energia instável"
     },
     "shell.flow_a11y_battery_to_mac": {
       "en": "Battery is supplying this computer with {watts} W",

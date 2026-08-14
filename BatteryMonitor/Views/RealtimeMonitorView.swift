@@ -66,6 +66,8 @@ struct RealtimeMonitorView: View {
             guard let value = metricValue(point), value.isFinite else { return nil }
             return MetricHelpTrendPoint(timestamp: point.timestamp,
                                         value: value,
+                                        quality: metricQuality(point) == .estimated
+                                            ? .estimated : .measured,
                                         sampleCount: point.sampleCount)
         })
     }
@@ -258,7 +260,7 @@ struct RealtimeMonitorView: View {
             StatMiniCard(
                 icon: .power,
                 label: L("rt.power"),
-                value: LNum("%.1fW", batteryData.currentPowerWatts),
+                value: MenuBarPresentation(data: batteryData).powerText,
                 color: AppTheme.chargingBlue,
                 tooltipKey: "p.help_summary_power"
             )
@@ -299,8 +301,24 @@ struct RealtimeMonitorView: View {
         let time = point.timestamp.formatted(selectedRange == .tenMinutes
             ? .dateTime.hour().minute().second()
             : .dateTime.hour().minute())
-        let fitted = point.quality == .fitted ? " · \(dashboardText("p.trend_fitted"))" : ""
-        return "\(time) · \(formatted(point.value))\(fitted)"
+        let quality: String
+        switch point.quality {
+        case .estimated: quality = " · \(dashboardText("shell.observed_value"))"
+        case .fitted: quality = " · \(dashboardText("p.trend_fitted"))"
+        case .measured: quality = ""
+        }
+        return "\(time) · \(formatted(point.value))\(quality)"
+    }
+
+    private func metricQuality(_ point: RealtimeDataPoint) -> PowerValueQuality? {
+        switch selectedMetric {
+        case .power: return point.systemPowerQuality
+        case .adapterOutputPower: return point.adapterInputQuality
+        case .chargingPower: return point.chargingPowerQuality
+        case .voltage, .amperage, .temperature, .percent,
+             .adapterRatedPower, .cycleCount, .health:
+            return nil
+        }
     }
 
     private func metricValue(_ point: RealtimeDataPoint) -> Double? {

@@ -18,11 +18,16 @@ extension DashboardHelp {
             selectedSource = "|Amperage| ÷ 1000 × Voltage"
         }
 
+        let displayedPower = s.qualifiedCurrentPowerWatts.map {
+            helpQualifiedPowerText(
+                watts: $0, quality: s.currentPowerQuality
+            )
+        } ?? "—"
         return content(
             id: "power.current",
             title: dashboardText("p.priority_power"),
             summary: dashboardText("p.help_summary_power"),
-            result: LNum("%.2f W", s.currentPowerWatts),
+            result: displayedPower,
             fields: [
                 field("BatteryData.SystemPower", f(s.detail.systemPowerWatts), "W"),
                 field("PowerTelemetryData.SystemLoad", s.detail.systemLoad, "mW"),
@@ -37,13 +42,15 @@ extension DashboardHelp {
             readAt: s.rawFieldReadAt,
             trend: MetricHelpTrend(
                 title: trendTitle(),
-                latestText: LNum("%.2f W", s.currentPowerWatts),
+                latestText: displayedPower,
                 note: dashboardText(
                     "p.trend_note_power"
                 ),
                 unit: "W",
                 tint: AppTheme.chargingCyan,
-                points: trendPoints(s) { $0.power > 0 ? $0.power : nil },
+                points: trendPoints(s, quality: { $0.systemPowerQuality }) {
+                    $0.power > 0 ? $0.power : nil
+                },
                 waitingText: trendWaiting()
             )
         )
@@ -240,7 +247,12 @@ extension DashboardHelp {
         let currentMilliamps = s.batteryChargingCurrentMilliamps
         let currentAmps = currentMilliamps.map { Double($0) / 1000.0 }
         let watts = s.batteryChargingPowerWatts
-        let displayedWatts = watts.map { $0 < 0.05 ? "0 W" : LNum("%.1f W", $0) } ?? "—"
+        let displayedWatts = watts.map {
+            helpQualifiedPowerText(
+                watts: $0,
+                quality: s.data.powerAssessment?.chargingPower.valueQuality
+            )
+        } ?? "—"
         let rawVoltage = s.detail.packVoltage > 0 ? s.detail.packVoltage : nil
         let rawSmoothedCurrent: Int? = if s.detail.presentRawFields.contains("Amperage") {
             s.detail.smoothedAmperage
@@ -278,7 +290,55 @@ extension DashboardHelp {
                 ),
                 unit: "W",
                 tint: AppTheme.batteryGreen,
-                points: trendPoints(s) { chargeWatts($0) },
+                points: trendPoints(s, quality: { $0.chargingPowerQuality }) {
+                    chargeWatts($0)
+                },
+                waitingText: trendWaiting()
+            )
+        )
+    }
+
+    static func dischargingPower(_ s: DashboardMetricSnapshot) -> MetricHelpContent {
+        let voltage = s.voltageVolts
+        let currentMilliamps = s.batteryDischargingCurrentMilliamps
+        let currentAmps = currentMilliamps.map { Double($0) / 1000.0 }
+        let watts = s.batteryDischargingPowerWatts
+        let displayedWatts = watts.map {
+            helpQualifiedPowerText(watts: $0, quality: s.batteryDischargingPowerQuality)
+        } ?? "—"
+        let rawVoltage = s.detail.packVoltage > 0 ? s.detail.packVoltage : nil
+        let rawSmoothedCurrent: Int? = if s.detail.presentRawFields.contains("Amperage") {
+            s.detail.smoothedAmperage
+        } else if s.data.amperage != 0 {
+            s.data.amperage
+        } else {
+            nil
+        }
+        return content(
+            id: "power.discharging",
+            title: dashboardText("shell.discharge_power"),
+            summary: dashboardText("p.help_summary_discharging_power"),
+            result: displayedWatts,
+            fields: [
+                field("AppleRawBatteryVoltage", s.detail.appleRawBatteryVoltage, "mV"),
+                field("Voltage", s.detail.voltageRaw, "mV"),
+                field("Derived.BatteryPackVoltage", rawVoltage, "mV"),
+                field("InstantAmperage", s.detail.presentRawFields.contains("InstantAmperage") ? s.detail.instantAmperage : nil, "mA"),
+                field("Amperage", rawSmoothedCurrent, "mA"),
+            ],
+            formula: "batteryDischargeCurrentA = max(−signedBatteryCurrentMilliamps, 0) ÷ 1000\nbatteryDischargePowerW = batteryVoltageV × batteryDischargeCurrentA",
+            substitution: "\(optional(rawVoltage)) ÷ 1000 = \(LNum("%.3f V", voltage))\nmax(−current, 0) = \(optional(currentMilliamps)) mA\n\(LNum("%.3f", voltage)) × \(f(currentAmps)) = \(displayedWatts)",
+            source: dashboardText("p.help_source_directional_battery"),
+            readAt: s.rawFieldReadAt,
+            trend: MetricHelpTrend(
+                title: trendTitle(),
+                latestText: displayedWatts,
+                note: dashboardText("p.trend_note_discharge_power"),
+                unit: "W",
+                tint: AppTheme.chargingCyan,
+                points: trendPoints(s, quality: { $0.batteryPowerQuality }) {
+                    dischargeWatts($0)
+                },
                 waitingText: trendWaiting()
             )
         )
@@ -287,7 +347,11 @@ extension DashboardHelp {
     static func adapterOutputPower(_ s: DashboardMetricSnapshot) -> MetricHelpContent {
         let detail = s.detail
         let watts = s.adapterOutputPowerWatts
-        let displayedWatts = watts.map { LNum("%.1f W", $0) } ?? "—"
+        let displayedWatts = watts.map {
+            helpQualifiedPowerText(
+                watts: $0, quality: s.adapterInputQuality
+            )
+        } ?? "—"
         return content(
             id: "power.adapter-output",
             title: dashboardText("shell.adapter_output_power"),
@@ -321,7 +385,7 @@ extension DashboardHelp {
                     dashboardText("p.raw_adapter_loss_explain")
                 ),
             ],
-            formula: "adapterOutputPowerW = macLoadW + max(batteryPowerW, 0)",
+            formula: "Pdirect = SystemPowerIn ÷ 1000\nPvi = VoltageIn ÷ 1000 × CurrentIn ÷ 1000\nPderived = max(0, macLoadW + signedBatteryPowerW)\nUse direct input when fresh sources agree; otherwise label the conservation result as estimated.",
             substitution: "\(f(s.currentPowerWatts)) + \(f(max(0, s.batteryPowerWatts ?? 0))) = \(displayedWatts)\nSystemPowerIn (reference only): \(optional(detail.presentRawFields.contains("PowerTelemetryData.SystemPowerIn") ? detail.systemPowerIn : nil)) mW",
             source: dashboardText(
                 "p.help_source_adapter_output_power"
@@ -335,10 +399,283 @@ extension DashboardHelp {
                 ),
                 unit: "W",
                 tint: AppTheme.chargingCyan,
-                points: trendPoints(s) { adapterOutputWatts($0) },
+                points: trendPoints(s, quality: { $0.adapterInputQuality }) {
+                    adapterOutputWatts($0)
+                },
                 waitingText: trendWaiting()
             )
         )
+    }
+
+    // MARK: - Overview raw electrical metrics
+
+    static func batteryVoltage(_ s: DashboardMetricSnapshot) -> MetricHelpContent {
+        voltageHelp(
+            id: "electrical.voltage",
+            titleKey: "shell.battery_voltage",
+            summaryKey: "p.help_summary_voltage",
+            noteKey: "p.help_summary_voltage",
+            fieldName: "Voltage",
+            millivolts: s.batteryVoltageMillivolts,
+            points: trendPoints(s) { $0.voltage > 0 ? $0.voltage : nil },
+            snapshot: s
+        )
+    }
+
+    static func rawBatteryVoltage(_ s: DashboardMetricSnapshot) -> MetricHelpContent {
+        voltageHelp(
+            id: "electrical.raw-battery-voltage",
+            titleKey: "shell.raw_battery_voltage",
+            summaryKey: "p.help_summary_raw_battery_voltage",
+            noteKey: "p.help_summary_raw_battery_voltage",
+            fieldName: "AppleRawBatteryVoltage",
+            millivolts: s.rawBatteryVoltageMillivolts,
+            points: trendPoints(s, \.appleRawBatteryVoltage),
+            snapshot: s
+        )
+    }
+
+    static func inputVoltage(_ s: DashboardMetricSnapshot) -> MetricHelpContent {
+        voltageHelp(
+            id: "electrical.input-voltage",
+            titleKey: "shell.input_voltage",
+            summaryKey: "p.raw_voltage_in_explain",
+            noteKey: "p.raw_voltage_in_explain",
+            fieldName: s.inputVoltageFieldName,
+            millivolts: s.inputVoltageMillivolts,
+            points: inputTrendPoints(s, value: \.systemVoltageIn),
+            snapshot: s,
+            sourceKey: "p.help_source_input_electrical",
+            tint: AppTheme.chargingCyan,
+            preservesSourceSegments: true
+        )
+    }
+
+    static func smoothedBatteryCurrent(_ s: DashboardMetricSnapshot) -> MetricHelpContent {
+        currentHelp(
+            id: "electrical.smoothed-current",
+            titleKey: "shell.smoothed_battery_current",
+            summaryKey: "p.help_summary_smoothed_current",
+            noteKey: "p.help_summary_smoothed_current",
+            fieldName: "Amperage",
+            milliamps: s.smoothedBatteryCurrentMilliamps,
+            points: trendPoints(s) { $0.amperage },
+            snapshot: s
+        )
+    }
+
+    static func instantBatteryCurrent(_ s: DashboardMetricSnapshot) -> MetricHelpContent {
+        currentHelp(
+            id: "electrical.instant-current",
+            titleKey: "shell.instant_battery_current",
+            summaryKey: "p.help_summary_instant_current",
+            noteKey: "p.help_summary_instant_current",
+            fieldName: "InstantAmperage",
+            milliamps: s.instantBatteryCurrentMilliamps,
+            points: trendPoints(s, \.instantAmperage),
+            snapshot: s
+        )
+    }
+
+    static func chargingCurrent(_ s: DashboardMetricSnapshot) -> MetricHelpContent {
+        directionalCurrentHelp(
+            id: "electrical.charging-current",
+            titleKey: "shell.charging_current",
+            summaryKey: "p.help_summary_charging_current",
+            milliamps: s.batteryChargingCurrentMilliamps,
+            points: trendPoints(s) { max(0, $0.amperage) },
+            snapshot: s,
+            isCharging: true,
+            tint: AppTheme.batteryGreen
+        )
+    }
+
+    static func dischargingCurrent(_ s: DashboardMetricSnapshot) -> MetricHelpContent {
+        directionalCurrentHelp(
+            id: "electrical.discharging-current",
+            titleKey: "shell.discharge_current",
+            summaryKey: "p.help_summary_discharging_current",
+            milliamps: s.batteryDischargingCurrentMilliamps,
+            points: trendPoints(s) { max(0, -$0.amperage) },
+            snapshot: s,
+            isCharging: false,
+            tint: AppTheme.chargingCyan
+        )
+    }
+
+    static func inputCurrent(_ s: DashboardMetricSnapshot) -> MetricHelpContent {
+        currentHelp(
+            id: "electrical.input-current",
+            titleKey: "shell.input_current",
+            summaryKey: "p.raw_current_in_explain",
+            noteKey: "p.raw_current_in_explain",
+            fieldName: s.inputCurrentFieldName,
+            milliamps: s.inputCurrentMilliamps,
+            points: inputTrendPoints(s) { $0.systemCurrentIn.map { $0 * 1000 } },
+            snapshot: s,
+            sourceKey: "p.help_source_input_electrical",
+            tint: AppTheme.chargingCyan,
+            preservesSourceSegments: true,
+            signed: false,
+            baselineAtZero: true
+        )
+    }
+
+    private static func voltageHelp(
+        id: String,
+        titleKey: String,
+        summaryKey: String,
+        noteKey: String,
+        fieldName: String,
+        millivolts: Int?,
+        points: [MetricHelpTrendPoint],
+        snapshot s: DashboardMetricSnapshot,
+        sourceKey: String = "p.help_source_raw_battery_electrical",
+        tint: Color = AppTheme.accentPurple,
+        preservesSourceSegments: Bool = false
+    ) -> MetricHelpContent {
+        let result = millivolts.map { LNum("%.2f V", Double($0) / 1000) } ?? "—"
+        return content(
+            id: id,
+            title: dashboardText(titleKey),
+            summary: dashboardText(summaryKey),
+            result: result,
+            fields: [field(fieldName, millivolts, "mV", dashboardText(summaryKey))],
+            formula: dashboardText("p.help_formula_millivolts_to_volts"),
+            substitution: "\(fieldName) → \(optional(millivolts)) mV → \(result)",
+            source: dashboardText(sourceKey),
+            readAt: s.rawFieldReadAt,
+            trend: MetricHelpTrend(
+                title: trendTitle(),
+                latestText: result,
+                note: dashboardText(noteKey),
+                unit: "V",
+                tint: tint,
+                points: points,
+                valueFractionDigits: 2,
+                preservesSourceSegments: preservesSourceSegments,
+                baselineAtZero: false,
+                waitingText: trendWaiting()
+            )
+        )
+    }
+
+    private static func currentHelp(
+        id: String,
+        titleKey: String,
+        summaryKey: String,
+        noteKey: String,
+        fieldName: String,
+        milliamps: Int?,
+        points: [MetricHelpTrendPoint],
+        snapshot s: DashboardMetricSnapshot,
+        sourceKey: String = "p.help_source_raw_battery_electrical",
+        tint: Color = AppTheme.batteryYellow,
+        preservesSourceSegments: Bool = false,
+        signed: Bool = true,
+        baselineAtZero: Bool = false
+    ) -> MetricHelpContent {
+        let result = milliamps.map {
+            signed ? LNum("%+d mA", $0) : LNum("%d mA", $0)
+        } ?? "—"
+        return content(
+            id: id,
+            title: dashboardText(titleKey),
+            summary: dashboardText(summaryKey),
+            result: result,
+            fields: [field(fieldName, milliamps, "mA", dashboardText(summaryKey))],
+            formula: dashboardText("p.help_direct"),
+            substitution: "\(fieldName) → \(result)",
+            source: dashboardText(sourceKey),
+            readAt: s.rawFieldReadAt,
+            trend: MetricHelpTrend(
+                title: trendTitle(),
+                latestText: result,
+                note: dashboardText(noteKey),
+                unit: "mA",
+                tint: tint,
+                points: points,
+                valueFractionDigits: 0,
+                preservesSourceSegments: preservesSourceSegments,
+                baselineAtZero: baselineAtZero,
+                waitingText: trendWaiting()
+            )
+        )
+    }
+
+    private static func directionalCurrentHelp(
+        id: String,
+        titleKey: String,
+        summaryKey: String,
+        milliamps: Int?,
+        points: [MetricHelpTrendPoint],
+        snapshot s: DashboardMetricSnapshot,
+        isCharging: Bool,
+        tint: Color
+    ) -> MetricHelpContent {
+        let result = milliamps.map { LNum("%d mA", $0) } ?? "—"
+        let operation = isCharging ? "max(signedCurrent, 0)" : "max(−signedCurrent, 0)"
+        return content(
+            id: id,
+            title: dashboardText(titleKey),
+            summary: dashboardText(summaryKey),
+            result: result,
+            fields: [
+                field("InstantAmperage", s.detail.presentRawFields.contains("InstantAmperage") ? s.detail.instantAmperage : nil, "mA"),
+                field("Amperage", s.detail.presentRawFields.contains("Amperage") ? s.detail.smoothedAmperage : nil, "mA"),
+            ],
+            formula: "directionalCurrentMilliamps = \(operation)",
+            substitution: "\(operation) → \(result)",
+            source: dashboardText("p.help_source_directional_battery"),
+            readAt: s.rawFieldReadAt,
+            trend: MetricHelpTrend(
+                title: trendTitle(),
+                latestText: result,
+                note: dashboardText(summaryKey),
+                unit: "mA",
+                tint: tint,
+                points: points,
+                valueFractionDigits: 0,
+                baselineAtZero: true,
+                waitingText: trendWaiting()
+            )
+        )
+    }
+
+    /// Keeps disconnected periods and connection epochs as separate series so
+    /// a 20 V reading from one adapter never joins a later adapter session.
+    private static func inputTrendPoints(
+        _ s: DashboardMetricSnapshot,
+        value: (RealtimeDataPoint) -> Double?
+    ) -> [MetricHelpTrendPoint] {
+        let source = s.trendRealtimeData.sorted { $0.timestamp < $1.timestamp }
+        guard let end = source.last?.timestamp else { return [] }
+        let start = end.addingTimeInterval(-24 * 60 * 60)
+        var segmentID = 0
+        var previousWasConnected = false
+        var previousEpoch: UInt64?
+        var result: [MetricHelpTrendPoint] = []
+
+        for point in source where point.timestamp >= start {
+            guard point.isOnAC else {
+                previousWasConnected = false
+                previousEpoch = nil
+                continue
+            }
+            if !previousWasConnected || point.powerEpochID != previousEpoch {
+                segmentID += 1
+            }
+            previousWasConnected = true
+            previousEpoch = point.powerEpochID
+            guard let reading = value(point), reading.isFinite else { continue }
+            result.append(MetricHelpTrendPoint(
+                timestamp: point.timestamp,
+                value: reading,
+                segmentID: segmentID,
+                sampleCount: point.sampleCount
+            ))
+        }
+        return result
     }
 
 }

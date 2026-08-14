@@ -304,6 +304,16 @@ enum BatteryPowerState: Equatable {
     /// are all the same verdict. Post-condition worth keeping true:
     /// `state == .charging` ⟺ `isEffectivelyCharging`.
     static func resolve(_ s: DashboardMetricSnapshot) -> BatteryPowerState {
+        if let assessment = s.data.powerAssessment {
+            guard assessment.connection.target == .connected else { return .discharging }
+            guard assessment.batteryFlow.phase == .stable else { return .pluggedIdle }
+            switch assessment.batteryFlow.state {
+            case .charging: return .charging
+            case .discharging: return .pluggedDischarging
+            case .holding: return s.data.isFullyCharged ? .full : .pluggedIdle
+            case .confirming, .conflict, .unavailable: return .pluggedIdle
+            }
+        }
         guard s.data.isOnAC else { return .discharging }
         let watts = s.batteryPowerWatts ?? 0
         if watts <= -DashboardMetricSnapshot.chargeDirectionDeadBandWatts { return .pluggedDischarging }

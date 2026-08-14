@@ -2,8 +2,48 @@ import Foundation
 import SwiftUI
 
 extension DashboardHelp {
+    static func timeToFull(_ s: DashboardMetricSnapshot) -> MetricHelpContent {
+        let minutes = s.timeToFullMinutes
+        let latestRawCapacity = s.detail.presentRawFields.contains("AppleRawCurrentCapacity")
+            ? s.detail.appleRawCurrentCapacity
+            : s.trendRealtimeData.last(where: {
+                $0.isOnAC && $0.rawCurrentCapacity != nil
+            })?.rawCurrentCapacity
+        return content(
+            id: "charging.time-to-full",
+            title: dashboardText("shell.time_to_full"),
+            summary: dashboardText("p.help_summary_time_to_full"),
+            result: MenuBarPresentation.localizedDurationText(minutes),
+            fields: [runtimeRawField("AvgTimeToFull", s.detail.avgTimeToFull)],
+            formula: dashboardText("p.help_direct"),
+            substitution: "AvgTimeToFull → \(runtimeRawValue(s.detail.avgTimeToFull))",
+            source: dashboardText("p.help_source_time_to_full"),
+            readAt: s.rawFieldReadAt,
+            trend: MetricHelpTrend(
+                title: dashboardText("hw.m.raw_current"),
+                latestText: latestRawCapacity.map { LNum("%d mAh", $0) } ?? "—",
+                note: dashboardText("p.trend_note_charging_capacity"),
+                unit: "mAh",
+                tint: AppTheme.batteryGreen,
+                points: trendPoints(s) { point in
+                    guard point.isOnAC else { return nil }
+                    return point.rawCurrentCapacity.map(Double.init)
+                },
+                valueFractionDigits: 0,
+                baselineAtZero: false,
+                waitingText: trendWaiting()
+            )
+        )
+    }
+
     static func stateOfCharge(_ s: DashboardMetricSnapshot) -> MetricHelpContent {
-        content(
+        let latestRawCurrent = s.detail.presentRawFields.contains("AppleRawCurrentCapacity")
+            ? s.detail.appleRawCurrentCapacity
+            : s.trendRealtimeData.last(where: { $0.rawCurrentCapacity != nil })?.rawCurrentCapacity
+        let latestRawMax = s.detail.presentRawFields.contains("AppleRawMaxCapacity")
+            ? s.detail.appleRawMaxCapacity
+            : s.trendRealtimeData.last(where: { $0.rawMaxCapacity != nil })?.rawMaxCapacity
+        return content(
             id: "state-of-charge",
             title: dashboardText("shell.battery_level"),
             summary: dashboardText("p.help_summary_soc"),
@@ -27,7 +67,35 @@ extension DashboardHelp {
                 valueFractionDigits: 1,
                 baselineAtZero: false,
                 waitingText: trendWaiting()
-            )
+            ),
+            additionalTrends: [
+                MetricHelpTrend(
+                    title: dashboardText("hw.m.raw_current"),
+                    latestText: latestRawCurrent.map { LNum("%d mAh", $0) } ?? "—",
+                    note: dashboardText("p.raw_explain_current_capacity_raw"),
+                    unit: "mAh",
+                    tint: AppTheme.chargingCyan,
+                    points: trendPoints(s) { point in
+                        point.rawCurrentCapacity.map(Double.init)
+                    },
+                    valueFractionDigits: 0,
+                    baselineAtZero: false,
+                    waitingText: trendWaiting()
+                ),
+                MetricHelpTrend(
+                    title: dashboardText("hw.m.raw_max"),
+                    latestText: latestRawMax.map { LNum("%d mAh", $0) } ?? "—",
+                    note: dashboardText("p.raw_explain_max_capacity"),
+                    unit: "mAh",
+                    tint: AppTheme.accentPurple,
+                    points: trendPoints(s) { point in
+                        point.rawMaxCapacity.map(Double.init)
+                    },
+                    valueFractionDigits: 0,
+                    baselineAtZero: false,
+                    waitingText: trendWaiting()
+                ),
+            ]
         )
     }
 

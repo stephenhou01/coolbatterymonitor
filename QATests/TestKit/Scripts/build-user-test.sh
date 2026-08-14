@@ -16,9 +16,14 @@ TESTKIT="$QATEST_ROOT/TestKit"
 RUN_ROOT="$QATEST_ROOT/Run"
 DERIVED_DATA="$RUN_ROOT/UserTestBuild/DerivedData"
 TARGET_APP="$RUN_ROOT/UserTest/BatteryMonitor-UserTest.app"
-TARGET_EXECUTABLE="$TARGET_APP/Contents/MacOS/BatteryMonitor"
+TEST_APP_NAME="BatteryMonitor-UserTest"
+SOURCE_EXECUTABLE_NAME="BatteryMonitor"
+TARGET_EXECUTABLE="$TARGET_APP/Contents/MacOS/$TEST_APP_NAME"
+LOCK_DIR="$RUN_ROOT/UserTest/AutomationLock"
 ENTITLEMENTS="$ROOT/BatteryMonitor/BatteryMonitor.entitlements"
-BUNDLE_ID="com.stephen.BatteryMonitor"
+SOURCE_BUNDLE_ID="com.stephen.BatteryMonitor"
+BUNDLE_ID="com.stephen.BatteryMonitor-UserTest"
+TEST_LOCALES=(de en es fr it ja ko pt zh-Hans zh-Hant)
 TEAM_ID=""
 SIGN_IDENTITY=""
 
@@ -92,12 +97,44 @@ case "$configuration" in
         ;;
 esac
 
-for tool in awk basename cat codesign date dirname ditto grep kill lipo mkdir mv open plutil ps security sleep spctl tr xcodebuild; do
+for tool in awk basename cat codesign date dirname ditto grep kill lipo mkdir mv open plutil ps rmdir security sleep spctl tr xcodebuild; do
     if ! command -v "$tool" >/dev/null 2>&1; then
         echo "缺少工具：$tool" >&2
         exit 1
     fi
 done
+
+lock_acquired=false
+lock_is_held=${BATTERYMONITOR_AUTOMATION_LOCK_HELD:-0}
+
+release_lock() {
+    if [ "$lock_acquired" = true ]; then
+        rmdir "$LOCK_DIR"
+        lock_acquired=false
+    fi
+}
+
+release_lock_on_exit() {
+    local status=$?
+    trap - EXIT
+    release_lock
+    exit "$status"
+}
+
+mkdir -p "$RUN_ROOT/UserTest"
+if [ "$lock_is_held" = "1" ]; then
+    test -d "$LOCK_DIR" || {
+        echo "调用方声明已持有 UserTest 自动化锁，但锁目录不存在。" >&2
+        exit 1
+    }
+else
+    if ! mkdir "$LOCK_DIR" 2>/dev/null; then
+        echo "固定 UserTest 正由另一项构建或自动化测试使用；本次不并发替换。" >&2
+        exit 1
+    fi
+    lock_acquired=true
+    trap release_lock_on_exit EXIT
+fi
 
 running_pids() {
     ps -axo pid=,command= | awk -v expected="$TARGET_EXECUTABLE" '
@@ -198,7 +235,7 @@ test "$source_app" != "$TARGET_APP" || {
     exit 1
 }
 
-source_executable="$source_app/Contents/MacOS/BatteryMonitor"
+source_executable="$source_app/Contents/MacOS/$SOURCE_EXECUTABLE_NAME"
 source_plist="$source_app/Contents/Info.plist"
 test -x "$source_executable" || { echo "源 App 缺少可执行文件：$source_executable" >&2; exit 1; }
 test -f "$source_plist" || { echo "源 App 缺少 Info.plist：$source_plist" >&2; exit 1; }
@@ -206,7 +243,7 @@ test -f "$source_plist" || { echo "源 App 缺少 Info.plist：$source_plist" >&
 source_bundle=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$source_plist")
 source_marketing=$(plutil -extract CFBundleShortVersionString raw "$source_plist")
 source_build=$(plutil -extract CFBundleVersion raw "$source_plist")
-test "$source_bundle" = "$BUNDLE_ID" || { echo "源 App Bundle ID 不匹配：$source_bundle" >&2; exit 1; }
+test "$source_bundle" = "$SOURCE_BUNDLE_ID" || { echo "源 App Bundle ID 不匹配：$source_bundle" >&2; exit 1; }
 test "$source_marketing" = "$marketing_version" || { echo "源 App 版本不匹配：$source_marketing" >&2; exit 1; }
 test "$source_build" = "$build_number" || { echo "源 App 构建号不匹配：$source_build" >&2; exit 1; }
 source_archs=$(lipo -archs "$source_executable")
@@ -234,6 +271,7 @@ rollback_replacement() {
         fi
         set -e
     fi
+    release_lock
     return "$status"
 }
 trap rollback_replacement EXIT
@@ -245,6 +283,26 @@ if [ -e "$TARGET_APP" ]; then
     mv "$TARGET_APP" "$backup_app"
 fi
 ditto "$source_app" "$TARGET_APP"
+
+echo "▸ 固定 UserTest 内部身份"
+copied_executable="$TARGET_APP/Contents/MacOS/$SOURCE_EXECUTABLE_NAME"
+target_plist="$TARGET_APP/Contents/Info.plist"
+test -x "$copied_executable" || { echo "复制后缺少源可执行文件：$copied_executable" >&2; exit 1; }
+test ! -e "$TARGET_EXECUTABLE" || { echo "目标测试可执行文件已意外存在：$TARGET_EXECUTABLE" >&2; exit 1; }
+mv "$copied_executable" "$TARGET_EXECUTABLE"
+# This is the one-time construction of a fresh fixed UserTest identity. Once
+# this script completes, run-test-app.sh may only read and assert this field;
+# automation is never allowed to replace CFBundleExecutable.
+plutil -replace CFBundleDisplayName -string "$TEST_APP_NAME" "$target_plist"
+plutil -replace CFBundleName -string "$TEST_APP_NAME" "$target_plist"
+plutil -replace CFBundleExecutable -string "$TEST_APP_NAME" "$target_plist"
+plutil -replace CFBundleIdentifier -string "$BUNDLE_ID" "$target_plist"
+for locale in "${TEST_LOCALES[@]}"; do
+    localized_plist="$TARGET_APP/Contents/Resources/$locale.lproj/InfoPlist.strings"
+    test -f "$localized_plist" || { echo "UserTest 缺少 $locale InfoPlist.strings" >&2; exit 1; }
+    /usr/libexec/PlistBuddy -c "Set :CFBundleDisplayName $TEST_APP_NAME" "$localized_plist"
+    /usr/libexec/PlistBuddy -c "Set :CFBundleName $TEST_APP_NAME" "$localized_plist"
+done
 
 echo "▸ 使用固定开发身份签名"
 codesign --force --deep --options runtime \
@@ -261,6 +319,15 @@ signature_info=$(codesign -dv --verbose=4 "$TARGET_APP" 2>&1)
 actual_team=$(awk -F= '/^TeamIdentifier=/{print $2; exit}' <<<"$signature_info")
 actual_authority=$(awk -F= '/^Authority=/{print $2; exit}' <<<"$signature_info")
 test "$target_bundle" = "$BUNDLE_ID"
+test "$(plutil -extract CFBundleDisplayName raw "$target_plist")" = "$TEST_APP_NAME"
+test "$(plutil -extract CFBundleName raw "$target_plist")" = "$TEST_APP_NAME"
+test "$(plutil -extract CFBundleExecutable raw "$target_plist")" = "$TEST_APP_NAME"
+test ! -e "$TARGET_APP/Contents/MacOS/$SOURCE_EXECUTABLE_NAME"
+for locale in "${TEST_LOCALES[@]}"; do
+    localized_plist="$TARGET_APP/Contents/Resources/$locale.lproj/InfoPlist.strings"
+    test "$(plutil -extract CFBundleDisplayName raw "$localized_plist")" = "$TEST_APP_NAME"
+    test "$(plutil -extract CFBundleName raw "$localized_plist")" = "$TEST_APP_NAME"
+done
 test "$target_marketing" = "$marketing_version"
 test "$target_build" = "$build_number"
 test "$target_archs" = "$source_archs"
@@ -281,7 +348,11 @@ if [ "$assessment_status" -ne 0 ]; then
 fi
 
 replacement_complete=true
-trap - EXIT
+if [ "$lock_acquired" = true ]; then
+    trap release_lock_on_exit EXIT
+else
+    trap - EXIT
+fi
 
 echo "  路径：$TARGET_APP"
 echo "  构建：$configuration $target_marketing ($target_build)"

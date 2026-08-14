@@ -93,6 +93,8 @@ struct PowerFlowDiagram: View {
 
             if flow.origin == .partial {
                 caption(dashboardText("shell.flow_derived"))
+            } else if flow.origin == .estimated {
+                caption(dashboardText("shell.observed_value"))
             } else if flow.isIdle {
                 caption(dashboardText("shell.flow_idle"))
             } else if let source = chargeSpeed?.source, flow.adapterToBattery != nil {

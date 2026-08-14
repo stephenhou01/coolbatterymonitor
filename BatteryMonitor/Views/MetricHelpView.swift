@@ -59,7 +59,7 @@ struct MetricHelpButton: View {
 /// the drawer swaps to another metric.
 struct MetricTrendChart: View {
     let trend: MetricHelpTrend
-    var height: CGFloat = 132
+    var height: CGFloat = 170
 
     /// Where the pointer is on the x axis, driven by Charts' own
     /// `chartXSelection`. nil whenever the pointer is outside the plot.
@@ -72,42 +72,94 @@ struct MetricTrendChart: View {
         return MetricHelpDrawer.nearestTrendPoint(trend.points, to: selectedDate)
     }
 
-    var body: some View {
-        Chart {
-            ForEach(trend.points) { point in
-                LineMark(
-                    x: .value("Time", point.timestamp),
-                    y: .value("Value", point.value),
-                    series: .value("Segment", point.segmentID)
-                )
-                .foregroundStyle(trend.tint)
-                .lineStyle(StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round))
-                .interpolationMethod(trend.presentation == .stateChanges ? .stepStart : .linear)
+    /// Give every label enough horizontal room. The 10/20/40-point ranges are
+    /// intentionally scrollable instead of compressing labels until they overlap.
+    private var chartWidth: CGFloat {
+        max(390, CGFloat(max(trend.points.count - 1, 0)) * 52 + 76)
+    }
 
-                if point.quality == .fitted {
-                    PointMark(
-                        x: .value("Fitted time", point.timestamp),
-                        y: .value("Fitted value", point.value)
+    private var lowestValue: Double {
+        trend.points.map(\.value).min() ?? 0
+    }
+
+    private var highestValue: Double {
+        trend.points.map(\.value).max() ?? 0
+    }
+
+    /// Keep labels inside the plot at vertical extrema. Intermediate points
+    /// still alternate to reduce collisions when adjacent readings are close.
+    private func dataLabelPosition(for point: MetricHelpTrendPoint, index: Int) -> AnnotationPosition {
+        let span = highestValue - lowestValue
+        guard span > 0.000_001 else { return .top }
+        let tolerance = max(span * 0.000_001, 0.000_001)
+        if abs(point.value - highestValue) <= tolerance { return .bottom }
+        if abs(point.value - lowestValue) <= tolerance { return .top }
+        return index.isMultiple(of: 2) ? .top : .bottom
+    }
+
+    var body: some View {
+        ScrollView(.horizontal, showsIndicators: true) {
+            Chart {
+                ForEach(Array(trend.points.enumerated()), id: \.element.id) { index, point in
+                    LineMark(
+                        x: .value("Time", point.timestamp),
+                        y: .value("Value", point.value),
+                        series: .value("Segment", point.segmentID)
                     )
-                    .foregroundStyle(AppTheme.surfaceRaised)
-                    .symbolSize(28)
-                    .annotation(position: .overlay) {
-                        Circle().stroke(trend.tint, lineWidth: 1).frame(width: 6, height: 6)
+                    .foregroundStyle(trend.tint)
+                    .lineStyle(StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round))
+                    .interpolationMethod(trend.presentation == .stateChanges ? .stepStart : .linear)
+
+                    PointMark(
+                        x: .value("Point time", point.timestamp),
+                        y: .value("Point value", point.value)
+                    )
+                    .foregroundStyle(trend.tint)
+                    .symbolSize(24)
+                    .annotation(
+                        position: dataLabelPosition(for: point, index: index),
+                        alignment: .center,
+                        spacing: 4,
+                        overflowResolution: .init(x: .fit(to: .chart), y: .fit(to: .chart))
+                    ) {
+                        Text(MetricHelpDrawer.trendDataLabelText(
+                            point,
+                            unit: trend.unit,
+                            fractionDigits: trend.valueFractionDigits
+                        ))
+                        .font(.system(size: 8.5, weight: .semibold, design: .monospaced))
+                        .foregroundStyle(AppTheme.textPrimary)
+                        .monospacedDigit()
+                        .fixedSize()
+                        .padding(.horizontal, 4)
+                        .padding(.vertical, 2)
+                        .background(RoundedRectangle(cornerRadius: 5)
+                            .fill(AppTheme.surfaceRaised.opacity(0.92)))
+                        .overlay(RoundedRectangle(cornerRadius: 5)
+                            .stroke(trend.tint.opacity(0.22)))
+                    }
+
+                    if point.quality == .fitted {
+                        PointMark(
+                            x: .value("Fitted time", point.timestamp),
+                            y: .value("Fitted value", point.value)
+                        )
+                        .foregroundStyle(AppTheme.surfaceRaised)
+                        .symbolSize(10)
                     }
                 }
-            }
 
-            if let ceiling = trend.ceiling, ceiling > 0 {
-                RuleMark(y: .value("Ceiling", ceiling))
-                    .foregroundStyle(AppTheme.batteryYellow.opacity(0.7))
-                    .lineStyle(StrokeStyle(lineWidth: 1, dash: [4, 4]))
-            }
+                if let ceiling = trend.ceiling, ceiling > 0 {
+                    RuleMark(y: .value("Ceiling", ceiling))
+                        .foregroundStyle(AppTheme.batteryYellow.opacity(0.7))
+                        .lineStyle(StrokeStyle(lineWidth: 1, dash: [4, 4]))
+                }
 
-            if let hovered = hoveredPoint {
-                RuleMark(x: .value("Hovered", hovered.timestamp))
-                    .foregroundStyle(trend.tint.opacity(0.5))
-                    .lineStyle(StrokeStyle(lineWidth: 1, dash: [3, 3]))
-                    .annotation(position: .top, alignment: .leading, spacing: 2, overflowResolution: .init(x: .fit(to: .chart), y: .disabled)) {
+                if let hovered = hoveredPoint {
+                    RuleMark(x: .value("Hovered", hovered.timestamp))
+                        .foregroundStyle(trend.tint.opacity(0.5))
+                        .lineStyle(StrokeStyle(lineWidth: 1, dash: [3, 3]))
+                        .annotation(position: .top, alignment: .leading, spacing: 2, overflowResolution: .init(x: .fit(to: .chart), y: .fit(to: .chart))) {
                             Text(MetricHelpDrawer.trendHoverText(
                                 hovered,
                                 unit: trend.unit,
@@ -123,37 +175,37 @@ struct MetricTrendChart: View {
                                 .fill(AppTheme.surfaceRaised.opacity(0.96)))
                             .overlay(RoundedRectangle(cornerRadius: 7)
                                 .stroke(AppTheme.cardBorder))
-                    }
-                PointMark(x: .value("Hovered", hovered.timestamp),
-                          y: .value("Value", hovered.value))
-                    .foregroundStyle(trend.tint)
-                    .symbolSize(46)
-            }
-        }
-        // Charts' own pointer tracking. The hand-rolled chartOverlay +
-        // onContinuousHover this replaces never fired; the two charts elsewhere
-        // in the app that do work use this API, and copying the proven one was
-        // the right move from the start.
-        .chartXSelection(value: $selectedDate)
-        .chartXAxis {
-            AxisMarks(values: .automatic(desiredCount: 3)) { _ in
-                AxisGridLine().foregroundStyle(AppTheme.contrastOverlay(0.04))
-                AxisValueLabel(format: .dateTime.hour().minute())
-                    .foregroundStyle(AppTheme.textTertiary)
-            }
-        }
-        .chartYAxis {
-            AxisMarks(position: .leading, values: .automatic(desiredCount: 3)) { value in
-                AxisGridLine().foregroundStyle(AppTheme.contrastOverlay(0.05))
-                AxisValueLabel {
-                    if let number = value.as(Double.self) {
-                        Text("\(trend.formattedValue(number))\(trend.unit)")
-                    }
+                        }
+                    PointMark(x: .value("Hovered", hovered.timestamp),
+                              y: .value("Value", hovered.value))
+                        .foregroundStyle(trend.tint)
+                        .symbolSize(46)
                 }
-                .foregroundStyle(AppTheme.textTertiary)
             }
+            .chartXSelection(value: $selectedDate)
+            .chartXAxis {
+                AxisMarks(values: MetricHelpDrawer.trendXAxisTickDates(trend.points)) { _ in
+                    AxisGridLine().foregroundStyle(AppTheme.contrastOverlay(0.04))
+                    AxisValueLabel(format: .dateTime.hour().minute())
+                        .foregroundStyle(AppTheme.textTertiary)
+                }
+            }
+            .chartXScale(range: .plotDimension(startPadding: 40, endPadding: 40))
+            .chartYAxis {
+                AxisMarks(position: .leading, values: .automatic(desiredCount: 3)) { value in
+                    AxisGridLine().foregroundStyle(AppTheme.contrastOverlay(0.05))
+                    AxisValueLabel {
+                        if let number = value.as(Double.self) {
+                            Text("\(trend.formattedValue(number))\(trend.unit)")
+                        }
+                    }
+                    .foregroundStyle(AppTheme.textTertiary)
+                }
+            }
+            .chartYScale(domain: domain)
+            .frame(width: chartWidth, height: height)
         }
-        .chartYScale(domain: domain)
+        .defaultScrollAnchor(.trailing)
         .frame(height: height)
     }
 
@@ -430,6 +482,9 @@ struct MetricHelpDrawer: View {
         if let trend = content.trend {
             trendCard(trend)
         }
+        ForEach(Array(content.additionalTrends.enumerated()), id: \.offset) { _, trend in
+            trendCard(trend)
+        }
     }
 
     private func trendCard(_ trend: MetricHelpTrend) -> some View {
@@ -488,11 +543,17 @@ struct MetricHelpDrawer: View {
                 .frame(maxWidth: .infinity, minHeight: 72, alignment: .center)
             }
 
-            Text(visibleTrend.note)
-                .font(.system(size: 9.5))
-                .foregroundStyle(AppTheme.textTertiary)
-                .fixedSize(horizontal: false, vertical: true)
-                .lineSpacing(2)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(visibleTrend.note)
+                if visibleTrend.latestText.hasSuffix(" E")
+                    || visibleTrend.points.contains(where: { $0.quality != .measured }) {
+                    Text(dashboardText("p.trend_estimated_marker_note"))
+                }
+            }
+            .font(.system(size: 9.5))
+            .foregroundStyle(AppTheme.textTertiary)
+            .fixedSize(horizontal: false, vertical: true)
+            .lineSpacing(2)
         }
         .padding(13)
         .background(RoundedRectangle(cornerRadius: 11).fill(AppTheme.contrastOverlay(0.02)))
@@ -503,8 +564,8 @@ struct MetricHelpDrawer: View {
     /// interpolating keeps the readout honest: every figure it shows was
     /// measured, not drawn between two measurements.
     ///
-    /// nil in, nil out — no selection means no readout, rather than defaulting to
-    /// the latest point and looking like a permanent marker.
+    /// nil in, nil out — point labels remain visible, while the larger crosshair
+    /// readout appears only when the pointer is actually inside the plot.
     static func nearestTrendPoint(_ points: [MetricHelpTrendPoint], to date: Date?) -> MetricHelpTrendPoint? {
         guard let date else { return nil }
         return points.min { lhs, rhs in
@@ -541,11 +602,41 @@ struct MetricHelpDrawer: View {
         unit: String = "W",
         fractionDigits: Int = 1
     ) -> String {
-        let fitted = point.quality == .fitted
-            ? " · \(dashboardText("p.trend_fitted"))"
-            : ""
+        "\(MetricFieldFreshness.minuteText(point.timestamp)) · \(trendDataLabelText(point, unit: unit, fractionDigits: fractionDigits))"
+    }
+
+    static func trendDataLabelText(
+        _ point: MetricHelpTrendPoint,
+        unit: String,
+        fractionDigits: Int
+    ) -> String {
         let digits = min(max(fractionDigits, 0), 3)
-        return "\(MetricFieldFreshness.minuteText(point.timestamp)) · \(LNum("%.\(digits)f", point.value)) \(unit)\(fitted)"
+        let value = LNum("%.\(digits)f", point.value)
+        let marker = point.quality == .measured ? "" : " E"
+        return unit.isEmpty ? "\(value)\(marker)" : "\(value) \(unit)\(marker)"
+    }
+
+    /// A horizontally scrolling chart needs ticks selected from its real
+    /// buckets. Automatic ticks are chosen for the full off-screen chart and
+    /// can leave the current viewport with only one time label.
+    static func trendXAxisTickDates(
+        _ points: [MetricHelpTrendPoint],
+        minimumPointGap: Int = 2
+    ) -> [Date] {
+        let dates = points.map(\.timestamp)
+        guard dates.count > 1 else { return dates }
+
+        let gap = max(1, minimumPointGap)
+        var indexes = Array(stride(from: 0, to: dates.count, by: gap))
+        let finalIndex = dates.count - 1
+        if indexes.last != finalIndex {
+            if let last = indexes.last, finalIndex - last < gap {
+                indexes[indexes.count - 1] = finalIndex
+            } else {
+                indexes.append(finalIndex)
+            }
+        }
+        return indexes.map { dates[$0] }
     }
 
     private func comparisonResultCard(_ item: MetricHelpResult, primary: Bool) -> some View {

@@ -22,6 +22,7 @@ enum DashboardHelp {
     /// readings are dropped rather than plotted.
     static func trendPoints(
         _ s: DashboardMetricSnapshot,
+        quality: ((RealtimeDataPoint) -> PowerValueQuality?)? = nil,
         _ value: (RealtimeDataPoint) -> Double?
     ) -> [MetricHelpTrendPoint] {
         let source = s.trendRealtimeData
@@ -30,7 +31,11 @@ enum DashboardHelp {
         return source.compactMap { point in
             guard point.timestamp >= start,
                   let reading = value(point), reading.isFinite else { return nil }
-            return MetricHelpTrendPoint(timestamp: point.timestamp, value: reading)
+            return MetricHelpTrendPoint(
+                timestamp: point.timestamp,
+                value: reading,
+                quality: quality?(point) == .estimated ? .estimated : .measured
+            )
         }
     }
 
@@ -47,6 +52,7 @@ enum DashboardHelp {
     /// chart empty.
     static func adapterOutputWatts(_ point: RealtimeDataPoint) -> Double? {
         guard point.isOnAC else { return nil }
+        if let power = point.adapterOutputPower { return power }
         return max(0, point.power) + max(0, batteryWatts(point))
     }
 
@@ -54,7 +60,13 @@ enum DashboardHelp {
     /// dropped, so a charge that stops shows as a line falling to the floor
     /// instead of a gap.
     static func chargeWatts(_ point: RealtimeDataPoint) -> Double {
-        max(0, batteryWatts(point))
+        point.chargingPower ?? max(0, batteryWatts(point))
+    }
+
+    /// Positive magnitude flowing out of the pack. Charge and rest are explicit
+    /// zeroes so the directional trend mirrors the overview card semantics.
+    static func dischargeWatts(_ point: RealtimeDataPoint) -> Double {
+        max(0, -batteryWatts(point))
     }
 
     static func trendTitle() -> String {
@@ -63,6 +75,17 @@ enum DashboardHelp {
 
     static func trendWaiting() -> String {
         dashboardText("p.trend_waiting")
+    }
+
+    /// Help charts keep stable values visually neutral. Estimated values use a
+    /// compact, language-independent marker that is explained below the chart.
+    static func helpQualifiedPowerText(
+        watts: Double,
+        quality: PowerValueQuality?
+    ) -> String {
+        let normalized = abs(watts) < PowerFlow.minimumMeaningfulWatts ? 0 : watts
+        let marker = quality == .estimated ? " E" : ""
+        return "\(LNum("%.1f W", normalized))\(marker)"
     }
 
     static func content(
@@ -77,7 +100,8 @@ enum DashboardHelp {
         readAt: MetricReadStamp? = nil,
         results: [MetricHelpResult] = [],
         adapterUsage: MetricAdapterUsage? = nil,
-        trend: MetricHelpTrend? = nil
+        trend: MetricHelpTrend? = nil,
+        additionalTrends: [MetricHelpTrend] = []
     ) -> MetricHelpContent {
         MetricHelpContent(
             id: id,
@@ -91,7 +115,8 @@ enum DashboardHelp {
             readAt: readAt,
             comparisonResults: results,
             adapterUsage: adapterUsage,
-            trend: trend
+            trend: trend,
+            additionalTrends: additionalTrends
         )
     }
 

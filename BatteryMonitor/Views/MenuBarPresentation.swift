@@ -53,7 +53,19 @@ struct MenuBarPresentation {
     }
 
     var healthText: String { LNum("%.1f%%", healthPercent) }
-    var powerText: String { LNum("%.1f W", max(0, data.currentPowerWatts)) }
+    var powerText: String {
+        let watts: Double?
+        if let assessment = data.powerAssessment {
+            watts = assessment.systemLoad.acceptedValue ?? assessment.systemLoad.observedValue
+        } else {
+            watts = max(0, data.currentPowerWatts)
+        }
+        guard let watts else { return "—" }
+        return DashboardMetricSnapshot.qualifiedPowerText(
+            watts: watts,
+            quality: data.powerAssessment?.systemLoad.valueQuality
+        )
+    }
     var temperatureText: String { LNum("%.1f °C", data.temperatureCelsius) }
 
     /// Charging power shares its formatter with the overview card so the two can
@@ -97,6 +109,16 @@ struct MenuBarPresentation {
     }
 
     func statusValue(for metric: MenuBarMetric) -> String? {
+        if let assessment = data.powerAssessment,
+           assessment.connection.target == .connected,
+           (assessment.connection.phase != .stable
+            || (assessment.measurementProgress.stage != .stable
+                && assessment.chargingPower.observedValue == nil)
+            || assessment.supply.phase == .unstable),
+           metric == .chargingPower || metric == .chargeSpeed {
+            return dashboardText(assessment.supply.phase == .unstable
+                ? "shell.short_supply_unstable" : "shell.short_checking")
+        }
         switch metric {
         case .runtime:
             guard runtimeMinutes != nil else { return nil }
@@ -105,7 +127,17 @@ struct MenuBarPresentation {
             }
             return runtimeText
         case .power:
-            return isLoaded ? LNum("%.1fW", max(0, data.currentPowerWatts)) : nil
+            if data.powerAssessment?.systemLoad.phase == .conflict {
+                return dashboardText("shell.short_checking")
+            }
+            guard isLoaded else { return nil }
+            if let metric = data.powerAssessment?.systemLoad,
+               let watts = metric.acceptedValue ?? metric.observedValue {
+                return metric.valueQuality == .estimated
+                    ? LNum("≈%.1fW", watts) : LNum("%.1fW", watts)
+            }
+            return data.powerAssessment == nil
+                ? LNum("%.1fW", max(0, data.currentPowerWatts)) : nil
         case .temperature:
             return isLoaded ? LNum("%.1f°C", data.temperatureCelsius) : nil
         case .cycles:
@@ -137,5 +169,19 @@ struct MenuBarPresentation {
     static func durationText(_ minutes: Int?) -> String {
         guard let minutes, minutes > 0 else { return "—" }
         return String(format: "%dh %02dm", minutes / 60, minutes % 60)
+    }
+
+    /// A fully localized duration for user-facing dashboard values. The raw
+    /// gauge field remains whole minutes; this formatter only changes how that
+    /// system value is presented and never derives a new estimate.
+    static func localizedDurationText(_ minutes: Int?) -> String {
+        guard let minutes, minutes > 0 else { return "—" }
+        if minutes < 60 {
+            return dashboardText("p.field_age_minutes", replacements: ["n": "\(minutes)"])
+        }
+        return dashboardText("p.duration_accessibility", replacements: [
+            "hours": "\(minutes / 60)",
+            "minutes": "\(minutes % 60)",
+        ])
     }
 }

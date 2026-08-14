@@ -526,40 +526,13 @@
       "pt": "{n} h"
     },
     "p.raw_power_in_explain": {
-      "en": "Power entering this Mac now",
-      "zh-Hans": "充电器实际送入 Mac 的功率",
-      "zh-Hant": "充電器實際送入 Mac 的功率",
-      "ja": "Mac に現在入力されている電力",
-      "ko": "현재 Mac으로 들어오는 전력",
-      "de": "Aktuell in diesen Mac eingespeiste Leistung",
-      "es": "Potencia que entra ahora en este Mac",
-      "fr": "Puissance reçue par ce Mac",
-      "it": "Potenza in ingresso nel Mac",
-      "pt": "Potência que entra agora neste Mac"
+      "en": "Current charger output power", "zh-Hans": "充电器当前实时输出功率", "zh-Hant": "充電器目前即時輸出功率", "ja": "充電器の現在の出力電力", "ko": "충전기 현재 출력 전력", "de": "Aktuelle Ausgangsleistung des Ladegeräts", "es": "Potencia de salida actual del cargador", "fr": "Puissance de sortie actuelle du chargeur", "it": "Potenza di uscita attuale del caricatore", "pt": "Potência de saída atual do carregador"
     },
     "p.raw_voltage_in_explain": {
-      "en": "Live voltage entering this Mac",
-      "zh-Hans": "进入 Mac 的实时电压",
-      "zh-Hant": "進入 Mac 的即時電壓",
-      "ja": "Mac に入力されているリアルタイム電圧",
-      "ko": "Mac 실시간 입력 전압",
-      "de": "Aktuelle Eingangsspannung des Mac",
-      "es": "Voltaje de entrada actual del Mac",
-      "fr": "Tension d’entrée actuelle du Mac",
-      "it": "Tensione in ingresso attuale del Mac",
-      "pt": "Tensão de entrada atual do Mac"
+      "en": "Current charger output voltage", "zh-Hans": "充电器当前实时输出电压", "zh-Hant": "充電器目前即時輸出電壓", "ja": "充電器の現在の出力電圧", "ko": "충전기 현재 출력 전압", "de": "Aktuelle Ausgangsspannung des Ladegeräts", "es": "Voltaje de salida actual del cargador", "fr": "Tension de sortie actuelle du chargeur", "it": "Tensione di uscita attuale del caricatore", "pt": "Tensão de saída atual do carregador"
     },
     "p.raw_current_in_explain": {
-      "en": "Live current entering this Mac",
-      "zh-Hans": "进入 Mac 的实时电流",
-      "zh-Hant": "進入 Mac 的即時電流",
-      "ja": "Mac に入力されているリアルタイム電流",
-      "ko": "Mac 실시간 입력 전류",
-      "de": "Aktueller Eingangsstrom des Mac",
-      "es": "Corriente de entrada actual del Mac",
-      "fr": "Courant d’entrée actuel du Mac",
-      "it": "Corrente in ingresso attuale del Mac",
-      "pt": "Corrente de entrada atual do Mac"
+      "en": "Current charger output current", "zh-Hans": "充电器当前实时输出电流", "zh-Hant": "充電器目前即時輸出電流", "ja": "充電器の現在の出力電流", "ko": "충전기 현재 출력 전류", "de": "Aktueller Ausgangsstrom des Ladegeräts", "es": "Corriente de salida actual del cargador", "fr": "Courant de sortie actuel du chargeur", "it": "Corrente di uscita attuale del caricatore", "pt": "Corrente de saída atual do carregador"
     },
     "p.raw_adapter_loss_explain": {
       "en": "Raw adapter efficiency loss",
@@ -1136,6 +1109,9 @@
       "fr": "Dérivée de la tension du pack AppleSmartBattery et du courant signé de la batterie. Un courant de décharge négatif n’est jamais compté comme charge.",
       "it": "Derivata dalla tensione del pacco AppleSmartBattery e dalla corrente con segno. La corrente negativa di scarica non viene mai contata come carica.",
       "pt": "Derivada da tensão do pack AppleSmartBattery e da corrente assinada da bateria. A corrente negativa de descarga nunca conta como carga."
+    },
+    "p.help_source_directional_battery": {
+      "en": "Derived from one AppleSmartBattery pack-voltage reading and one signed battery-current reading. The sign selects charge or discharge; the opposite direction is 0.", "zh-Hans": "由同一份 AppleSmartBattery 电池组电压和带符号电池电流推导；电流符号决定充电或放电，反方向显示 0。", "zh-Hant": "由同一份 AppleSmartBattery 電池組電壓和帶符號電池電流推導；電流符號決定充電或放電，反方向顯示 0。", "ja": "同一のAppleSmartBatteryパック電圧と符号付き電流から算出します。符号が充電または放電を選び、逆方向は0です。", "ko": "동일한 AppleSmartBattery 팩 전압과 부호 있는 전류로 계산합니다. 부호가 충전 또는 방전을 선택하며 반대 방향은 0입니다.", "de": "Aus derselben AppleSmartBattery-Packspannung und einem vorzeichenbehafteten Akkustrom abgeleitet. Das Vorzeichen wählt Laden oder Entladen; die Gegenrichtung ist 0.", "es": "Derivado de una misma lectura de voltaje y corriente con signo de AppleSmartBattery. El signo elige carga o descarga; la dirección opuesta es 0.", "fr": "Dérivé d’une même tension de pack et d’un courant signé AppleSmartBattery. Le signe choisit charge ou décharge ; le sens opposé vaut 0.", "it": "Derivato dalla stessa tensione del pacco e corrente con segno AppleSmartBattery. Il segno seleziona carica o scarica; la direzione opposta vale 0.", "pt": "Derivado da mesma tensão do pack e corrente assinada AppleSmartBattery. O sinal seleciona carregamento ou descarga; a direção oposta é 0."
     },
     "p.help_source_cycle_count": {
       "en": "IOKit CycleCount; the rated reference comes from DesignCycleCount9C. Reaching the rating does not mean the battery immediately fails.",

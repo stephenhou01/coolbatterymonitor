@@ -1,23 +1,63 @@
 import SwiftUI
 
-enum DashboardOverviewMetric: String, CaseIterable, Identifiable, Hashable {
-    case currentPower
-    case adapterPower
-    case adapterOutputPower
-    case chargingPower
-    case batteryLevel
-    case dischargeRate
-    case temperature
-    case cycles
-    case health
+private struct DashboardMetricFramePreferenceKey: PreferenceKey {
+    static var defaultValue: [DashboardOverviewMetric: CGRect] = [:]
 
-    var id: Self { self }
+    static func reduce(
+        value: inout [DashboardOverviewMetric: CGRect],
+        nextValue: () -> [DashboardOverviewMetric: CGRect]
+    ) {
+        value.merge(nextValue(), uniquingKeysWith: { _, latest in latest })
+    }
+}
+
+extension DashboardOverviewMetricGroup {
+    var titleKey: String {
+        switch self {
+        case .batteryBasic: return "shell.metric_group_battery_basic"
+        case .batteryDischarge: return "shell.metric_group_battery_discharge"
+        case .batteryCharging: return "shell.metric_group_battery_charging"
+        case .charger: return "shell.metric_group_charger"
+        case .computer: return "shell.metric_group_computer"
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .batteryBasic: return BatteryMetricIcon.stateOfCharge.symbol
+        case .batteryDischarge: return "arrow.down.right.circle.fill"
+        case .batteryCharging: return BatteryMetricIcon.charging.symbol
+        case .charger: return BatteryMetricIcon.adapter.symbol
+        case .computer: return "desktopcomputer"
+        }
+    }
+
+    var tint: Color {
+        switch self {
+        case .batteryBasic: return AppTheme.batteryGreen
+        case .batteryDischarge: return AppTheme.chargingCyan
+        case .batteryCharging: return AppTheme.batteryGreen
+        case .charger: return AppTheme.batteryYellow
+        case .computer: return AppTheme.chargingCyan
+        }
+    }
 }
 
 struct DashboardOverviewPage: View {
+    private static let metricDragCoordinateSpace = "DashboardOverviewMetricRail"
+
     @EnvironmentObject private var batteryService: BatteryService
+    @Environment(DashboardOverviewSettings.self) private var overviewSettings
     @Environment(\.showSystemFieldNames) private var showSystemFieldNames
     @Binding var selectedHelp: MetricHelpContent?
+    @Binding var lastAutoPlayedChargingEpoch: UInt64?
+    @State private var draggedMetric: DashboardOverviewMetric?
+    @State private var draggedMetricGroup: DashboardOverviewMetricGroup?
+    @State private var dragPreviewOrders: [DashboardOverviewMetricGroup: [DashboardOverviewMetric]] = [:]
+    @State private var metricFrames: [DashboardOverviewMetric: CGRect] = [:]
+    @State private var dragLocation: CGPoint?
+    @State private var dragGrabOffset = CGSize.zero
+    @State private var dragComparisonCenterXs: [Double] = []
 
     private var data: BatteryData { batteryService.batteryData }
     private var snapshot: DashboardMetricSnapshot {
@@ -73,14 +113,26 @@ struct DashboardOverviewPage: View {
         // going". Putting the second beside the first forced the card wide enough
         // that both halves ran cramped.
         return VStack(alignment: .leading, spacing: 18) {
-            HStack(alignment: .top, spacing: 22) {
-                Text(presentation.percentText)
-                    .font(.system(size: 68, weight: .light, design: .rounded))
-                    .foregroundStyle(AppTheme.textPrimary)
-                    .monospacedDigit()
-                    .fixedSize()
+            if let assessment = data.powerAssessment,
+               shouldShowChargingMomentum(assessment) {
+                ChargingMomentumHero(
+                    assessment: assessment,
+                    realPercent: data.percent,
+                    modelIdentifier: s.modelIdentifier,
+                    systemLoadWatts: assessment.systemLoad.acceptedValue
+                        ?? assessment.systemLoad.observedValue,
+                    isLive: batteryService.isLiveRefreshEnabled,
+                    lastAutoPlayedEpoch: $lastAutoPlayedChargingEpoch
+                )
+            } else {
+                HStack(alignment: .top, spacing: 22) {
+                    Text(presentation.percentText)
+                        .font(.system(size: 68, weight: .light, design: .rounded))
+                        .foregroundStyle(AppTheme.textPrimary)
+                        .monospacedDigit()
+                        .fixedSize()
 
-                VStack(alignment: .leading, spacing: 9) {
+                    VStack(alignment: .leading, spacing: 9) {
                     HStack(spacing: 7) {
                         Text(dashboardText("shell.runtime_comparison"))
                             .font(.system(size: 12.5, weight: .semibold))
@@ -132,6 +184,7 @@ struct DashboardOverviewPage: View {
                                    maxHeight: Self.runtimeCardHeight)
                         }
                     }
+                    }
                 }
             }
 
@@ -143,6 +196,18 @@ struct DashboardOverviewPage: View {
         .background(RoundedRectangle(cornerRadius: 16).fill(AppTheme.cardBackground))
         .overlay(RoundedRectangle(cornerRadius: 16).stroke(AppTheme.cardBorder))
         .shadow(color: Color.black.opacity(0.10), radius: 22, y: 8)
+    }
+
+    private func shouldShowChargingMomentum(_ assessment: PowerAssessment) -> Bool {
+        guard assessment.connection.target == .connected else { return false }
+        switch assessment.measurementProgress.stage {
+        case .syncing, .currentChanging, .stabilizing, .directionConfirmed, .conflict:
+            return true
+        case .stable:
+            return assessment.batteryFlow.state == .charging
+        case .unavailable:
+            return false
+        }
     }
 
     /// Shared so the plain right-hand column ends up exactly as tall as the card
@@ -307,6 +372,7 @@ struct DashboardOverviewPage: View {
     /// below: signed battery current, and time to full while charging.
     private func batteryStatusPanel(_ s: DashboardMetricSnapshot) -> some View {
         let state = BatteryPowerState.resolve(s)
+        let assessment = data.powerAssessment
         // Diagram left, readings right. Stacking these vertically left the 290pt
         // drawing marooned in the middle of a very wide card with a full-width
         // capsule under it. Pairing them keeps the row compact and reads as one
@@ -323,39 +389,73 @@ struct DashboardOverviewPage: View {
             )
             .fixedSize()
 
-            VStack(alignment: .leading, spacing: 8) {
-                Text(stateTitle(state))
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(stateTint(state))
-                    .fixedSize(horizontal: false, vertical: true)
-
-                if state != .full {
-                    statusDetailRow(
-                        label: dashboardText("shell.battery_current"),
-                        value: batteryCurrentText(s),
-                        tint: stateTint(state)
-                    )
-                }
-                if state == .charging {
-                    statusDetailRow(
-                        label: dashboardText("shell.time_to_full"),
-                        value: MenuBarPresentation.durationText(s.timeToFullMinutes),
-                        tint: AppTheme.batteryGreen
-                    )
-                }
-
-                // Every number in this row comes from one gauge publish, so one
-                // stamp covers it. Same wording as the help drawer's field lines.
-                TimelineView(.periodic(from: Date(), by: 1)) { timeline in
-                    Text(MetricFieldFreshness.countdownText(s.rawFieldReadAt, now: timeline.date))
-                        .font(.system(size: 9))
-                        .foregroundStyle(AppTheme.textTertiary)
-                        .monospacedDigit()
-                        .lineLimit(2)
+            TimelineView(.periodic(from: Date(), by: 1)) { timeline in
+                VStack(alignment: .leading, spacing: 8) {
+                    Text(assessmentTitle(assessment, fallback: state,
+                                         ratedWatts: data.chargerWattage))
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(measurementTint(assessment, fallback: state))
                         .fixedSize(horizontal: false, vertical: true)
+
+                    if let assessment {
+                        Text(assessmentCaption(assessment, now: timeline.date))
+                            .font(.system(size: 10, weight: .medium))
+                            .foregroundStyle(AppTheme.textSecondary)
+                            .monospacedDigit()
+                            .lineLimit(2)
+                    }
+
+                    HStack(spacing: 8) {
+                        observedElectricalValue(
+                            label: dashboardText("shell.battery_voltage"),
+                            value: s.voltageVolts > 0 ? LNum("%.2f V", s.voltageVolts) : "—",
+                            tint: measurementTint(assessment, fallback: state)
+                        )
+                        observedElectricalValue(
+                            label: dashboardText("shell.battery_current"),
+                            value: observedBatteryCurrentText(s),
+                            tint: measurementTint(assessment, fallback: state)
+                        )
+                    }
+
+                    if let assessment {
+                        Text(observationCaption(assessment, now: timeline.date))
+                            .font(.system(size: 9))
+                            .foregroundStyle(assessment.measurementProgress.isGaugeFresh
+                                             ? AppTheme.textSecondary : AppTheme.textTertiary)
+                            .monospacedDigit()
+                            .lineLimit(2)
+
+                        if assessment.connection.target == .connected,
+                           assessment.measurementProgress.stage != .stable {
+                            if let progress = assessment.measurementProgress.displayProgress(at: timeline.date) {
+                                ProgressView(value: progress)
+                                    .progressViewStyle(.linear)
+                                    .tint(AppTheme.batteryYellow)
+                            } else {
+                                ProgressView()
+                                    .progressViewStyle(.linear)
+                            }
+                        }
+                    }
+
+                    if assessment?.measurementProgress.stage == .stable,
+                       let watts = assessment?.chargingPower.acceptedValue {
+                        statusDetailRow(
+                            label: dashboardText("shell.net_average_power"),
+                            value: LNum("%.1f W", watts), tint: AppTheme.batteryGreen
+                        )
+                    }
+                    if state == .charging {
+                        statusDetailRow(
+                            label: dashboardText("shell.time_to_full"),
+                            value: MenuBarPresentation.localizedDurationText(s.timeToFullMinutes),
+                            tint: AppTheme.batteryGreen
+                        )
+                    }
                 }
             }
-            .frame(width: 230, alignment: .leading)
+            .frame(width: 250, alignment: .leading)
 
             Spacer(minLength: 0)
         }
@@ -381,11 +481,125 @@ struct DashboardOverviewPage: View {
         .accessibilityElement(children: .combine)
     }
 
+    private func observedElectricalValue(label: String, value: String, tint: Color) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text(label)
+                .font(.system(size: 9))
+                .foregroundStyle(AppTheme.textTertiary)
+            Text(value)
+                .font(.system(size: 13, weight: .semibold, design: .rounded))
+                .foregroundStyle(tint)
+                .monospacedDigit()
+                .lineLimit(1)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 10)
+        .padding(.vertical, 7)
+        .background(RoundedRectangle(cornerRadius: 8).fill(AppTheme.contrastOverlay(0.03)))
+    }
+
     /// Signed on purpose: the sign is the direction, and a negative current while
     /// plugged in is exactly the state the old single status line hid.
-    private func batteryCurrentText(_ s: DashboardMetricSnapshot) -> String {
-        guard let milliamps = s.batteryCurrentMilliamps else { return "—" }
+    private func observedBatteryCurrentText(_ s: DashboardMetricSnapshot) -> String {
+        guard let milliamps = s.observedBatteryCurrentMilliamps else { return "—" }
         return LNum("%+.2f A", Double(milliamps) / 1000)
+    }
+
+    private func assessmentTitle(
+        _ assessment: PowerAssessment?,
+        fallback: BatteryPowerState,
+        ratedWatts: Int
+    ) -> String {
+        guard let assessment else { return stateTitle(fallback) }
+        if assessment.connection.phase == .conflict { return dashboardText("shell.state_connection_checking") }
+        if assessment.supply.state == .unstable { return dashboardText("shell.state_supply_unstable") }
+        switch assessment.measurementProgress.stage {
+        case .syncing, .currentChanging:
+            if assessment.connection.target == .connected, ratedWatts > 0 {
+                return dashboardText("shell.state_connected_rating",
+                                     replacements: ["watts": "\(ratedWatts)"])
+            }
+            return dashboardText("shell.state_flow_checking")
+        case .stabilizing:
+            if (assessment.batteryFlow.observedPowerWatts ?? 0)
+                > PowerAssessmentResolver.flowDeadBandWatts {
+                return dashboardText("shell.state_charging_observed")
+            }
+            return stateTitle(fallback)
+        case .directionConfirmed: return dashboardText("shell.state_direction_confirmed")
+        case .stable:
+            return assessment.batteryFlow.state == .charging
+                ? dashboardText("shell.state_stable_high") : stateTitle(fallback)
+        case .conflict: return dashboardText("shell.state_data_conflict")
+        case .unavailable: return stateTitle(fallback)
+        }
+    }
+
+    private func assessmentCaption(_ assessment: PowerAssessment, now: Date) -> String {
+        if !batteryService.isLiveRefreshEnabled {
+            return dashboardText("shell.refresh_paused")
+        }
+        let progress = assessment.measurementProgress
+        switch progress.stage {
+        case .syncing:
+            return dashboardText("shell.waiting_system_reading")
+        case .currentChanging:
+            return dashboardText("shell.current_changing_hint")
+        case .stabilizing:
+            let readyAt = assessment.batteryFlow.earliestReadyAt
+            if let readyAt, readyAt > now {
+                return dashboardText("shell.stabilizing_countdown",
+                                     replacements: ["seconds": "\(Int(ceil(readyAt.timeIntervalSince(now))))"])
+            }
+            return dashboardText("shell.waiting_system_reading")
+        case .directionConfirmed:
+            return dashboardText("shell.direction_progress", replacements: [
+                "elapsed": "\(Int(progress.displayElapsed(at: now).rounded()))",
+                "target": "\(Int(progress.targetCapacitySpan))"
+            ])
+        case .stable: return dashboardText("shell.net_average_high")
+        case .conflict: return dashboardText("shell.data_conflict_no_value")
+        case .unavailable: return dashboardText("shell.data_unavailable")
+        }
+    }
+
+    private func observationCaption(_ assessment: PowerAssessment, now: Date) -> String {
+        guard let readAt = assessment.batteryFlow.observedAt else {
+            return dashboardText("shell.waiting_system_reading")
+        }
+        let age = max(0, Int(now.timeIntervalSince(readAt).rounded()))
+        if assessment.measurementProgress.isGaugeFresh {
+            return dashboardText("shell.current_observation_age",
+                                 replacements: ["seconds": "\(age)"])
+        }
+        let next = assessment.batteryFlow.earliestReadyAt.map {
+            max(0, Int(ceil($0.timeIntervalSince(now))))
+        }
+        if let next, next > 0 {
+            return dashboardText("shell.previous_observation_expected", replacements: [
+                "seconds": "\(next)"
+            ])
+        }
+        return dashboardText("shell.previous_observation_delayed")
+    }
+
+    private func measurementTint(
+        _ assessment: PowerAssessment?,
+        fallback: BatteryPowerState
+    ) -> Color {
+        guard let assessment else { return stateTint(fallback) }
+        if !assessment.measurementProgress.isGaugeFresh { return AppTheme.textTertiary }
+        switch assessment.measurementProgress.stage {
+        case .syncing, .currentChanging, .directionConfirmed:
+            return AppTheme.batteryYellow
+        case .stabilizing:
+            return (assessment.batteryFlow.observedPowerWatts ?? 0)
+                > PowerAssessmentResolver.flowDeadBandWatts
+                ? AppTheme.batteryYellow : stateTint(fallback)
+        case .stable: return stateTint(fallback)
+        case .conflict: return AppTheme.batteryRed
+        case .unavailable: return AppTheme.textTertiary
+        }
     }
 
     private func stateTitle(_ state: BatteryPowerState) -> String {
@@ -409,26 +623,214 @@ struct DashboardOverviewPage: View {
     }
 
     private var metricRail: some View {
-        // Nine cards form a stable 3 × 3 system at every supported window size.
+        // Five columns keep the overview aligned while the battery owns three
+        // semantic subgroups: basics, discharge, and charge.
         // Building the snapshot once here also keeps every value and help drawer
         // on the same poll.
         let s = snapshot
-        return metricGrid(s)
-        .padding(.vertical, 18)
-        .background(RoundedRectangle(cornerRadius: 15).fill(AppTheme.cardBackground))
-        .overlay(RoundedRectangle(cornerRadius: 15).stroke(AppTheme.cardBorder))
-    }
-
-    private func metricGrid(_ s: DashboardMetricSnapshot) -> some View {
-        // Last ten minutes at our 10 s poll. Sliced once for all card sparklines.
         let recent = Array(s.realtimeData.suffix(60))
         let recentDischargeRates = Array(batteryService.dischargeRateHistory.suffix(60))
         let stamp = s.rawFieldReadAt
-        return LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 0), count: 3), spacing: 0) {
-            ForEach(DashboardOverviewMetric.allCases) { metric in
-                metricCard(metric, snapshot: s, recent: recent,
-                           recentDischargeRates: recentDischargeRates, stamp: stamp)
+        return VStack(spacing: 18) {
+            ForEach(DashboardOverviewMetricGroup.allCases) { group in
+                metricGroup(
+                    group,
+                    snapshot: s,
+                    recent: recent,
+                    recentDischargeRates: recentDischargeRates,
+                    stamp: stamp
+                )
+                if group != DashboardOverviewMetricGroup.allCases.last {
+                    Divider().overlay(AppTheme.divider)
+                }
             }
+        }
+        .padding(.vertical, 16)
+        .padding(.horizontal, 12)
+        .background(RoundedRectangle(cornerRadius: 15).fill(AppTheme.cardBackground))
+        .overlay(RoundedRectangle(cornerRadius: 15).stroke(AppTheme.cardBorder))
+        .coordinateSpace(name: Self.metricDragCoordinateSpace)
+        .onPreferenceChange(DashboardMetricFramePreferenceKey.self) { metricFrames = $0 }
+    }
+
+    private func metricGroup(
+        _ group: DashboardOverviewMetricGroup,
+        snapshot s: DashboardMetricSnapshot,
+        recent: [RealtimeDataPoint],
+        recentDischargeRates: [BatteryDischargeRatePoint],
+        stamp: MetricReadStamp
+    ) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 8) {
+                MetricGlyph(systemName: group.symbol, tint: group.tint,
+                            scale: .micro, style: .plain)
+                Text(dashboardText(group.titleKey))
+                    .font(.system(size: 12.5, weight: .semibold))
+                    .foregroundStyle(AppTheme.textSecondary)
+            }
+            .padding(.horizontal, 8)
+
+            LazyVGrid(
+                columns: Array(repeating: GridItem(.flexible(), spacing: 0), count: 5),
+                spacing: 0
+            ) {
+                ForEach(displayedMetrics(in: group)) { metric in
+                    let isBeingDragged = draggedMetric == metric
+                    ZStack {
+                        metricCard(metric, snapshot: s, recent: recent,
+                                   recentDischargeRates: recentDischargeRates, stamp: stamp)
+                            .contentShape(Rectangle())
+                            .offset(metricDragOffset(for: metric))
+                            .scaleEffect(isBeingDragged ? 1.02 : 1)
+                            .shadow(
+                                color: .black.opacity(isBeingDragged ? 0.24 : 0),
+                                radius: 12,
+                                y: 6
+                            )
+                            .transaction { transaction in
+                                if isBeingDragged {
+                                    transaction.animation = nil
+                                }
+                            }
+                    }
+                    .background {
+                        GeometryReader { proxy in
+                            Color.clear.preference(
+                                key: DashboardMetricFramePreferenceKey.self,
+                                value: [
+                                    metric: proxy.frame(
+                                        in: .named(Self.metricDragCoordinateSpace)
+                                    ),
+                                ]
+                            )
+                        }
+                    }
+                    .zIndex(isBeingDragged ? 1 : 0)
+                    .simultaneousGesture(metricDragGesture(metric, in: group))
+                }
+            }
+            .animation(metricReorderAnimation, value: displayedMetrics(in: group))
+        }
+    }
+
+    private var metricReorderAnimation: Animation {
+        .spring(response: 0.26, dampingFraction: 0.80, blendDuration: 0.08)
+    }
+
+    private func displayedMetrics(
+        in group: DashboardOverviewMetricGroup
+    ) -> [DashboardOverviewMetric] {
+        guard draggedMetricGroup == group,
+              let preview = dragPreviewOrders[group] else {
+            return overviewSettings.metrics(in: group)
+        }
+        return preview
+    }
+
+    private func metricDragGesture(
+        _ metric: DashboardOverviewMetric,
+        in group: DashboardOverviewMetricGroup
+    ) -> some Gesture {
+        DragGesture(
+            minimumDistance: 6,
+            coordinateSpace: .named(Self.metricDragCoordinateSpace)
+        )
+        .onChanged { value in
+            if draggedMetric == nil {
+                let horizontalDistance = abs(value.translation.width)
+                let verticalDistance = abs(value.translation.height)
+                guard horizontalDistance > verticalDistance else { return }
+                beginMetricDrag(metric, in: group, at: value.startLocation)
+            }
+            guard draggedMetric == metric,
+                  draggedMetricGroup == group else { return }
+
+            var transaction = Transaction(animation: nil)
+            transaction.disablesAnimations = true
+            withTransaction(transaction) {
+                dragLocation = value.location
+            }
+            updateMetricOrderForDraggedCenter(in: group)
+        }
+        .onEnded { _ in
+            guard draggedMetric == metric,
+                  draggedMetricGroup == group else { return }
+            finishMetricDrag(commitIn: group)
+        }
+    }
+
+    private func beginMetricDrag(
+        _ metric: DashboardOverviewMetric,
+        in group: DashboardOverviewMetricGroup,
+        at startLocation: CGPoint
+    ) {
+        guard let frame = metricFrames[metric] else { return }
+        let current = overviewSettings.metrics(in: group)
+        let comparisonCenters = current
+            .filter { $0 != metric }
+            .compactMap { metricFrames[$0]?.midX }
+            .sorted()
+        guard comparisonCenters.count == max(current.count - 1, 0) else { return }
+
+        draggedMetric = metric
+        draggedMetricGroup = group
+        dragPreviewOrders[group] = current
+        dragLocation = startLocation
+        dragGrabOffset = CGSize(
+            width: startLocation.x - frame.midX,
+            height: startLocation.y - frame.midY
+        )
+        dragComparisonCenterXs = comparisonCenters.map(Double.init)
+    }
+
+    private func updateMetricOrderForDraggedCenter(
+        in group: DashboardOverviewMetricGroup
+    ) {
+        guard let draggedMetric,
+              let dragLocation,
+              let current = dragPreviewOrders[group] else { return }
+        let draggedCenterX = Double(dragLocation.x - dragGrabOffset.width)
+        let destinationIndex = DashboardOverviewSettings.destinationIndex(
+            forDraggedCenterX: draggedCenterX,
+            comparedWith: dragComparisonCenterXs
+        )
+        guard current.firstIndex(of: draggedMetric) != destinationIndex,
+              let reordered = DashboardOverviewSettings.orderByMoving(
+                draggedMetric,
+                to: destinationIndex,
+                in: current,
+                allowed: group.defaultMetrics
+              ) else { return }
+
+        withAnimation(metricReorderAnimation) {
+            dragPreviewOrders[group] = reordered
+        }
+    }
+
+    private func metricDragOffset(for metric: DashboardOverviewMetric) -> CGSize {
+        guard draggedMetric == metric,
+              let dragLocation,
+              let frame = metricFrames[metric] else { return .zero }
+        return CGSize(
+            width: dragLocation.x - dragGrabOffset.width - frame.midX,
+            height: dragLocation.y - dragGrabOffset.height - frame.midY
+        )
+    }
+
+    private func finishMetricDrag(commitIn group: DashboardOverviewMetricGroup) {
+        let finalOrder = dragPreviewOrders[group]
+        var transaction = Transaction(animation: nil)
+        transaction.disablesAnimations = true
+        withTransaction(transaction) {
+            if let finalOrder {
+                _ = overviewSettings.commit(finalOrder, in: group)
+            }
+            dragPreviewOrders.removeAll(keepingCapacity: true)
+            draggedMetric = nil
+            draggedMetricGroup = nil
+            dragLocation = nil
+            dragGrabOffset = .zero
+            dragComparisonCenterXs = []
         }
     }
 
@@ -442,39 +844,88 @@ struct DashboardOverviewPage: View {
     ) -> some View {
         switch metric {
         case .currentPower:
-            overviewMetric(.power, MenuBarMetric.power.title,
-                           LNum("%.1f W", s.currentPowerWatts), AppTheme.chargingBlue,
-                           dashboardText("shell.power_hint"),
+            overviewMetric(.power, dashboardText("shell.computer_host_power"),
+                           s.qualifiedCurrentPowerWatts.map {
+                               DashboardMetricSnapshot.qualifiedPowerText(
+                                   watts: $0, quality: s.currentPowerQuality
+                               )
+                           } ?? "—",
+                           AppTheme.chargingBlue,
+                           data.powerAssessment?.systemLoad.phase == .conflict
+                            ? dashboardText("shell.data_conflict_no_value")
+                            : dashboardText("shell.power_hint"),
                            field: "BatteryData.SystemPower", cadence: .gauge, stamp: stamp,
-                           series: recent.map(\.power),
+                           series: recent.compactMap(\.systemLoad),
                            help: { DashboardHelp.power(s) })
         case .adapterPower:
             overviewMetric(.adapter, dashboardText("shell.adapter"),
-                           "\(data.chargerWattage) W", AppTheme.textSecondary,
+                           data.isOnAC && data.chargerWattage > 0 ? "\(data.chargerWattage) W" : "—",
+                           AppTheme.textSecondary,
                            data.isOnAC ? dashboardText("shell.adapter_connected") : dashboardText("shell.not_connected"),
                            // A rating negotiated once at plug-in, not a measurement.
                            field: "AdapterDetails.Watts", cadence: .onPlug, stamp: stamp,
                            help: { DashboardHelp.adapterPower(s) })
         case .adapterOutputPower:
             overviewMetric(.adapterOutput, dashboardText("shell.adapter_output_power"),
-                           s.adapterOutputPowerWatts.map { LNum("%.1f W", $0) } ?? "—",
+                           adapterInputText(s),
                            AppTheme.chargingCyan,
                            data.isOnAC ? dashboardText("shell.whole_mac_input") : dashboardText("shell.not_connected"),
                            // Derived, and labelled as such: SystemPowerIn was
                            // measured reading 0 mW while plugged in and charging.
                            field: "SystemPower + Voltage × Amperage", cadence: .gauge, stamp: stamp,
-                           series: recent.compactMap { point -> Double? in
-                               guard point.isOnAC else { return nil }
-                               return max(0, point.power) + max(0, point.amperage / 1000 * point.voltage)
-                           },
+                           series: recent.compactMap(\.adapterOutputPower),
                            help: { DashboardHelp.adapterOutputPower(s) })
         case .chargingPower:
             overviewMetric(.charging, dashboardText("shell.charge_power"),
                            chargingPowerText(s), AppTheme.batteryGreen,
-                           data.isCharging ? dashboardText("shell.charging") : dashboardText("shell.not_charging"),
+                           chargingPowerHint(s),
                            field: "Voltage × Amperage", cadence: .gauge, stamp: stamp,
-                           series: recent.map { max(0, $0.amperage) / 1000 * $0.voltage },
+                           series: recent.compactMap(\.chargingPower),
                            help: { DashboardHelp.chargingPower(s) })
+        case .dischargePower:
+            overviewMetric(.power, dashboardText("shell.discharge_power"),
+                           s.batteryDischargingPowerWatts.map {
+                               DashboardMetricSnapshot.qualifiedPowerText(
+                                   watts: $0, quality: s.batteryDischargingPowerQuality
+                               )
+                           } ?? "—",
+                           AppTheme.chargingCyan,
+                           dischargeMetricHint(s, fallbackKey: "p.help_summary_discharging_power"),
+                           field: "Voltage × max(−Amperage, 0)", cadence: .gauge, stamp: stamp,
+                           series: recent.map { DashboardHelp.dischargeWatts($0) },
+                           help: { DashboardHelp.dischargingPower(s) })
+        case .chargingCurrent:
+            overviewMetric(.current, dashboardText("shell.charging_current"),
+                           milliampsText(s.batteryChargingCurrentMilliamps),
+                           AppTheme.batteryGreen,
+                           dashboardText("p.help_summary_charging_current"),
+                           field: "max(InstantAmperage / Amperage, 0)",
+                           cadence: .gauge, stamp: stamp,
+                           series: recent.map { max(0, $0.amperage) },
+                           sparklineMinimumRange: 50,
+                           help: { DashboardHelp.chargingCurrent(s) })
+        case .timeToFull:
+            overviewMetric(.runtime, dashboardText("shell.time_to_full"),
+                           MenuBarPresentation.localizedDurationText(s.timeToFullMinutes),
+                           AppTheme.batteryGreen,
+                           dashboardText("p.time_to_full_hint"),
+                           field: "AvgTimeToFull", cadence: .gauge, stamp: stamp,
+                           series: recent.compactMap { point in
+                               guard point.isOnAC else { return nil }
+                               return point.rawCurrentCapacity.map(Double.init)
+                           },
+                           sparklineMinimumRange: 10,
+                           help: { DashboardHelp.timeToFull(s) })
+        case .dischargeCurrent:
+            overviewMetric(.current, dashboardText("shell.discharge_current"),
+                           milliampsText(s.batteryDischargingCurrentMilliamps),
+                           AppTheme.chargingCyan,
+                           dischargeMetricHint(s, fallbackKey: "p.help_summary_discharging_current"),
+                           field: "max(−InstantAmperage / Amperage, 0)",
+                           cadence: .gauge, stamp: stamp,
+                           series: recent.map { max(0, -$0.amperage) },
+                           sparklineMinimumRange: 50,
+                           help: { DashboardHelp.dischargingCurrent(s) })
         case .batteryLevel:
             overviewMetric(.stateOfCharge, dashboardText("shell.battery_level"),
                            presentation.percentText, AppTheme.batteryGreen,
@@ -483,9 +934,11 @@ struct DashboardOverviewPage: View {
                            series: recent.map { Double($0.percent) },
                            help: { DashboardHelp.stateOfCharge(s) })
         case .dischargeRate:
-            overviewMetric(.usedCapacity, dashboardText("shell.discharge_rate"),
+                           overviewMetric(.usedCapacity, dashboardText("shell.discharge_rate"),
                            dischargeRateText, AppTheme.chargingCyan,
-                           DashboardHelp.dischargeStateText(batteryService.dischargeRateState),
+                           s.hasObservedChargingFlow
+                            ? dashboardText("p.charging_no_discharge_data")
+                            : DashboardHelp.dischargeStateText(batteryService.dischargeRateState),
                            field: "ΔAppleRawCurrentCapacity ÷ AppleRawMaxCapacity",
                            cadence: .gauge, stamp: stamp,
                            series: recentDischargeRates.map(\.percentPerMinute),
@@ -518,7 +971,99 @@ struct DashboardOverviewPage: View {
                            field: "AppleRawMaxCapacity ÷ DesignCapacity",
                            cadence: .gauge, stamp: stamp,
                            help: { DashboardHelp.health(s) })
+        case .batteryVoltage:
+            overviewMetric(.voltage, dashboardText("shell.battery_pack_voltage"),
+                           voltageText(s.batteryVoltageMillivolts), AppTheme.accentPurple,
+                           dashboardText("p.battery_voltage_hint"),
+                           field: "Voltage", cadence: .gauge, stamp: stamp,
+                           series: recent.compactMap { $0.voltage > 0 ? $0.voltage : nil },
+                           sparklineMinimumRange: 0.02,
+                           help: { DashboardHelp.batteryVoltage(s) })
+        case .inputVoltage:
+            overviewMetric(.adapterOutput, dashboardText("shell.input_voltage"),
+                           voltageText(s.inputVoltageMillivolts), AppTheme.chargingCyan,
+                           inputElectricalHint(
+                               value: s.inputVoltageMillivolts,
+                               detailKey: "p.raw_voltage_in_explain"
+                           ),
+                           field: s.inputVoltageFieldName, cadence: .gauge, stamp: stamp,
+                           series: currentInputSeries(recent, epochID: data.powerAssessment?.epochID)
+                            .compactMap(\.systemVoltageIn),
+                           sparklineMinimumRange: 0.02,
+                           help: { DashboardHelp.inputVoltage(s) })
+        case .inputCurrent:
+            overviewMetric(.current, dashboardText("shell.input_current"),
+                           milliampsText(s.inputCurrentMilliamps), AppTheme.chargingCyan,
+                           inputElectricalHint(
+                               value: s.inputCurrentMilliamps,
+                               detailKey: "p.raw_current_in_explain"
+                           ),
+                           field: s.inputCurrentFieldName, cadence: .gauge, stamp: stamp,
+                           series: currentInputSeries(recent, epochID: data.powerAssessment?.epochID)
+                            .compactMap { $0.systemCurrentIn.map { $0 * 1000 } },
+                           sparklineMinimumRange: 50,
+                           help: { DashboardHelp.inputCurrent(s) })
         }
+    }
+
+    private func voltageText(_ millivolts: Int?) -> String {
+        millivolts.map { LNum("%.2f V", Double($0) / 1000) } ?? "—"
+    }
+
+    private func signedMilliampsText(_ milliamps: Int?) -> String {
+        milliamps.map { LNum("%+d mA", $0) } ?? "—"
+    }
+
+    private func milliampsText(_ milliamps: Int?) -> String {
+        milliamps.map { LNum("%d mA", $0) } ?? "—"
+    }
+
+    private func inputElectricalHint(value: Int?, detailKey: String) -> String {
+        guard data.isOnAC else { return dashboardText("shell.not_connected") }
+        guard value != nil else { return dashboardText("shell.data_unavailable") }
+        return dashboardText(detailKey)
+    }
+
+    /// Input telemetry must never draw a line across unplug/replug boundaries.
+    /// Legacy fixture points without an epoch stay together only when the live
+    /// snapshot also has no epoch.
+    private func currentInputSeries(
+        _ points: [RealtimeDataPoint],
+        epochID: UInt64?
+    ) -> [RealtimeDataPoint] {
+        points.filter { $0.isOnAC && $0.powerEpochID == epochID }
+    }
+
+    private func adapterInputText(_ s: DashboardMetricSnapshot) -> String {
+        if let watts = s.adapterOutputPowerWatts {
+            return DashboardMetricSnapshot.qualifiedPowerText(
+                watts: watts, quality: s.adapterInputQuality
+            )
+        }
+        return "—"
+    }
+
+    private func chargingPowerHint(_ s: DashboardMetricSnapshot) -> String {
+        guard let assessment = data.powerAssessment else {
+            return s.isEffectivelyCharging ? dashboardText("shell.charging") : dashboardText("shell.not_charging")
+        }
+        switch assessment.measurementProgress.stage {
+        case .syncing: return dashboardText("shell.waiting_system_reading")
+        case .currentChanging: return dashboardText("shell.current_changing_hint")
+        case .stabilizing: return dashboardText("shell.stabilizing_hint")
+        case .directionConfirmed: return dashboardText("shell.direction_confirmed_hint")
+        case .stable: return dashboardText("shell.net_average_high")
+        case .conflict: return dashboardText("shell.data_conflict_no_value")
+        case .unavailable: return dashboardText("shell.data_unavailable")
+        }
+    }
+
+    private func dischargeMetricHint(
+        _ s: DashboardMetricSnapshot,
+        fallbackKey: String
+    ) -> String {
+        dashboardText(s.hasObservedChargingFlow
+            ? "p.charging_no_discharge_data" : fallbackKey)
     }
 
     private func chargingPowerText(_ s: DashboardMetricSnapshot) -> String {
@@ -545,8 +1090,8 @@ struct DashboardOverviewPage: View {
         /// this metric — a rated wattage has nothing to plot.
         series: [Double] = [],
         sparklineMinimumRange: Double = MetricSparkline.minimumRange,
-        /// Built on tap: the rail holds nine of these, so eager construction
-        /// would create nine unused help sheets per redraw.
+        /// Built on tap: the rail holds sixteen of these, so eager construction
+        /// would create sixteen unused help sheets per redraw.
         help: @escaping () -> MetricHelpContent
     ) -> some View {
         VStack(spacing: 7) {
@@ -564,6 +1109,7 @@ struct DashboardOverviewPage: View {
                 .foregroundStyle(AppTheme.textPrimary)
                 .monospacedDigit()
                 .lineLimit(1)
+                .minimumScaleFactor(0.68)
                 .frame(maxWidth: .infinity, minHeight: 30)
                 .background(alignment: .bottom) {
                     MetricSparkline(
@@ -582,7 +1128,7 @@ struct DashboardOverviewPage: View {
 
             Spacer(minLength: 0)
 
-            // Fixed height so all nine footers share a baseline regardless of
+            // Fixed height so all sixteen footers share a baseline regardless of
             // how many lines each cadence sentence needs.
             VStack(spacing: 2) {
                 Text(SystemFieldPresentation.fieldLabel(

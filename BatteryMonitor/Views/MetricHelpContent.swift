@@ -26,7 +26,7 @@ struct MetricHelpResult: Identifiable, Equatable {
 }
 
 struct MetricHelpTrendPoint: Identifiable, Equatable {
-    enum Quality: Equatable { case measured, fitted }
+    enum Quality: Equatable { case measured, estimated, fitted }
 
     let timestamp: Date
     let value: Double
@@ -142,7 +142,8 @@ enum MetricHelpTrendRange: String, CaseIterable, Identifiable {
             return MetricHelpTrendPoint(
                 timestamp: start.addingTimeInterval((Double(key.index) + 0.5) * interval),
                 value: value,
-                quality: .measured,
+                quality: bucket.contains(where: { $0.quality == .estimated })
+                    ? .estimated : .measured,
                 segmentID: key.segmentID,
                 sampleCount: weight
             )
@@ -228,7 +229,8 @@ enum MetricHelpTrendRange: String, CaseIterable, Identifiable {
             return MetricHelpTrendPoint(
                 timestamp: start.addingTimeInterval((Double(index) + 0.5) * interval),
                 value: value,
-                quality: .measured,
+                quality: bucket.contains(where: { $0.quality == .estimated })
+                    ? .estimated : .measured,
                 sampleCount: weight
             )
         }
@@ -355,6 +357,10 @@ struct MetricHelpContent: Identifiable, Equatable {
     /// buffer. Cycle count and health are deliberately left without one because
     /// the ten-second sampler does not add meaningful resolution for them.
     var trend: MetricHelpTrend? = nil
+    /// Extra histories that deserve their own scale and labels inside the same
+    /// help drawer. Battery level uses this for the two raw mAh counters instead
+    /// of squeezing percentage and capacity onto one misleading axis.
+    var additionalTrends: [MetricHelpTrend] = []
 }
 
 /// Carries the poll timestamp down to every help button so an open drawer can

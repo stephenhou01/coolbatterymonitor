@@ -10,13 +10,22 @@ func expect(_ cond: Bool, _ msg: String) {
     if !cond { failures += 1 }
 }
 
-// 断言里出现的中文字面量必须来自真实语言包。
-// 这个进程里 Bundle.main 是固定 BatteryMonitor-QAHost.app，TestKit/Scripts/run-test-app.sh 会把
-// Localization/Languages/*.json 拷进去；不拷的话 L() 只返回 key，而
-// dashboardText 只读取语言包；显式选简体中文，避免结果随开发机系统语言漂移。
+let testEnvironment = ProcessInfo.processInfo.environment
+guard let testResourceRootPath = testEnvironment["BATTERYMONITOR_TEST_RESOURCE_ROOT"],
+      let testFixtureRootPath = testEnvironment["BATTERYMONITOR_TEST_FIXTURE_ROOT"] else {
+    fatalError("BatteryMonitor-UserTest 自动化程序缺少显式测试资源路径")
+}
+let testResourceRoot = URL(fileURLWithPath: testResourceRootPath, isDirectory: true)
+let testFixtureRoot = URL(fileURLWithPath: testFixtureRootPath, isDirectory: true)
+precondition(FileManager.default.fileExists(
+    atPath: testResourceRoot.appendingPathComponent("Languages", isDirectory: true).path
+), "固定 BatteryMonitor-UserTest 资源目录不可用")
+
+// 断言里出现的中文字面量必须来自固定 UserTest 的真实语言包。自动化程序在 App 外运行，
+// 通过显式资源路径读取同一个固定 App 的 Resources；显式选简体中文，避免结果随系统语言漂移。
 L10n.shared.select("zh-Hans")
 precondition(L10n.shared.languages.count == 10,
-             "语言包没进 BatteryMonitor-QAHost.app —— TestKit/Scripts/run-test-app.sh 是否漏拷 Resources/Languages？")
+             "固定 BatteryMonitor-UserTest 资源缺少完整语言包")
 precondition(L10n.shared.effectiveCode == "zh-Hans",
              "未能选中 zh-Hans，实际 \(L10n.shared.effectiveCode)")
 
@@ -218,7 +227,12 @@ let adapterPoints = [12.4, 15.8, 16.2].enumerated().map { offset, inputPower in
         adapterCurrent: 3.25,
         isOnAC: true,
         adapterRatedPower: 65,
-        adapterDescription: "pd charger"
+        adapterDescription: "pd charger",
+        powerEpochID: 7,
+        appleRawBatteryVoltage: 12.89 + Double(offset) * 0.005,
+        instantAmperage: 950 + Double(offset * 50),
+        systemVoltageIn: 20,
+        systemCurrentIn: 3.25
     )
 }
 let adapterHelp = DashboardHelp.adapterPower(
@@ -269,11 +283,13 @@ wholeMacInputData.hardwareDetail.presentRawFields.formUnion([
     "PowerTelemetryData.VoltageIn",
     "PowerTelemetryData.CurrentIn",
     "PowerTelemetryData.AdapterEfficiencyLoss",
+    "Voltage",
     "AppleRawBatteryVoltage",
     "InstantAmperage",
     "Amperage",
 ])
 wholeMacInputData.hardwareDetail.packVoltage = 12_466
+wholeMacInputData.hardwareDetail.voltageRaw = 12_467
 wholeMacInputData.hardwareDetail.appleRawBatteryVoltage = 12_466
 wholeMacInputData.hardwareDetail.instantAmperage = 0
 wholeMacInputData.hardwareDetail.smoothedAmperage = 0
@@ -283,6 +299,60 @@ wholeMacInputData.isCharging = false
 wholeMacInputData.amperage = 0
 wholeMacInputData.hardwareDetail.systemPowerWatts = 16.2
 let powerFlowSnapshot = DashboardMetricSnapshot(data: wholeMacInputData, realtimeData: adapterPoints)
+expect(powerFlowSnapshot.batteryVoltageMillivolts == 12_467
+       && powerFlowSnapshot.rawBatteryVoltageMillivolts == 12_466
+       && powerFlowSnapshot.smoothedBatteryCurrentMilliamps == 0
+       && powerFlowSnapshot.instantBatteryCurrentMilliamps == 0
+       && powerFlowSnapshot.inputVoltageMillivolts == 20_000
+       && powerFlowSnapshot.inputCurrentMilliamps == 3_250,
+       "六个概览电气访问器保持双电压、双电流与输入字段各自独立")
+
+var overviewChargingData = wholeMacInputData
+overviewChargingData.isCharging = true
+overviewChargingData.amperage = 2_000
+overviewChargingData.hardwareDetail.instantAmperage = 2_000
+let overviewCharging = DashboardMetricSnapshot(data: overviewChargingData, realtimeData: [])
+expect(overviewCharging.batteryChargingCurrentMilliamps == 2_000
+       && overviewCharging.batteryDischargingCurrentMilliamps == 0
+       && overviewCharging.batteryDischargingPowerWatts == 0,
+       "充电时只有充电电流有数，放电电流和放电功率归零")
+
+var overviewDischargingData = wholeMacInputData
+overviewDischargingData.isCharging = false
+overviewDischargingData.amperage = -1_102
+overviewDischargingData.hardwareDetail.instantAmperage = -1_102
+let overviewDischarging = DashboardMetricSnapshot(data: overviewDischargingData, realtimeData: [])
+expect(overviewDischarging.batteryChargingCurrentMilliamps == 0
+       && overviewDischarging.batteryChargingPowerWatts == 0
+       && overviewDischarging.batteryDischargingCurrentMilliamps == 1_102
+       && abs((overviewDischarging.batteryDischargingPowerWatts ?? -1) - 13.737532) < 0.001,
+       "放电时只有放电电流和电压乘电流功率有数，充电指标归零")
+
+var disconnectedElectricalData = wholeMacInputData
+disconnectedElectricalData.isOnAC = false
+let disconnectedElectrical = DashboardMetricSnapshot(data: disconnectedElectricalData, realtimeData: [])
+expect(disconnectedElectrical.inputVoltageMillivolts == nil
+       && disconnectedElectrical.inputCurrentMilliamps == nil,
+       "产品连接断开时不显示残留输入电压电流")
+var legacyInputData = wholeMacInputData
+legacyInputData.hardwareDetail.presentRawFields.remove("PowerTelemetryData.VoltageIn")
+legacyInputData.hardwareDetail.presentRawFields.remove("PowerTelemetryData.CurrentIn")
+legacyInputData.hardwareDetail.presentRawFields.formUnion([
+    "PowerTelemetryData.SystemVoltageIn", "PowerTelemetryData.SystemCurrentIn",
+])
+let legacyInputSnapshot = DashboardMetricSnapshot(data: legacyInputData, realtimeData: [])
+expect(legacyInputSnapshot.inputVoltageFieldName == "PowerTelemetryData.SystemVoltageIn"
+       && legacyInputSnapshot.inputCurrentFieldName == "PowerTelemetryData.SystemCurrentIn"
+       && legacyInputSnapshot.inputVoltageMillivolts == 20_000
+       && legacyInputSnapshot.inputCurrentMilliamps == 3_250,
+       "真机新路径缺失时才回退旧 SystemVoltageIn/SystemCurrentIn 路径")
+var zeroInputData = wholeMacInputData
+zeroInputData.hardwareDetail.systemVoltageIn = 0
+zeroInputData.hardwareDetail.systemCurrentIn = 0
+let zeroInputSnapshot = DashboardMetricSnapshot(data: zeroInputData, realtimeData: [])
+expect(zeroInputSnapshot.inputVoltageMillivolts == 0
+       && zeroInputSnapshot.inputCurrentMilliamps == 0,
+       "已连接且字段存在时保留原始 0，不把它改成缺失")
 let adapterOutputHelp = DashboardHelp.adapterOutputPower(powerFlowSnapshot)
 // 插电、不充电：适配器出的就是整机吃的，两条出边只剩一条
 expect(abs((powerFlowSnapshot.adapterOutputPowerWatts ?? -1) - 16.2) < 0.001
@@ -302,12 +372,13 @@ expect(abs((zeroTelemetrySnapshot.adapterOutputPowerWatts ?? -1) - 28.666) < 0.0
        "SystemPowerIn 归零时适配器输出仍然算得出来 [\(String(describing: zeroTelemetrySnapshot.adapterOutputPowerWatts))]")
 expect(DashboardHelp.adapterOutputPower(zeroTelemetrySnapshot).trend?.points.count == 3,
        "SystemPowerIn 归零不会把趋势图整张抹掉——这正是用户看到「折线图没有了」的成因")
-expect(!DashboardHelp.adapterOutputPower(zeroTelemetrySnapshot).formula.contains("SystemPowerIn"),
-       "公式如实写成推导式，不再声称直读 SystemPowerIn")
+expect(DashboardHelp.adapterOutputPower(zeroTelemetrySnapshot).formula.contains("SystemPowerIn")
+       && DashboardHelp.adapterOutputPower(zeroTelemetrySnapshot).formula.contains("estimated"),
+       "公式同时说明实测输入、交叉验证和守恒估算")
 
 let idleChargingHelp = DashboardHelp.chargingPower(powerFlowSnapshot)
 expect(powerFlowSnapshot.batteryChargingPowerWatts == 0
-       && idleChargingHelp.result == "0 W",
+       && idleChargingHelp.result == "0.0 W",
        "12.466V × 0A = 0W；插电但未充电时明确显示零")
 expect(!idleChargingHelp.rawFields.contains { $0.name == "PowerTelemetryData.SystemPowerIn" }
        && idleChargingHelp.rawFields.contains { $0.name == "AppleRawBatteryVoltage" }
@@ -678,7 +749,7 @@ let gaugeCaption = MetricFieldFreshness.text(
 // 这个新值要到第 20 秒那次轮询才会进到界面上。报 16 等于承诺一次用户看不到的刷新。
 // 这就是 secondsUntilVisibleRefresh 名字里 visible 的意思，别把它改回 16。
 // 上次刷新时刻必须同时保留，否则用户无法判断这批数字有多旧。
-expect(gaugeCaption.contains("还有约 20 秒刷新") && gaugeCaption.contains("上次"),
+expect(gaugeCaption.contains("还有约 16 秒刷新") && gaugeCaption.contains("上次"),
        "已知相位时倒计时到下次「能看到」的刷新，并保留上次刷新时刻 [\(gaugeCaption)]")
 expect(!gaugeCaption.contains("0 秒前"),
        "不能再把我们轮询到现在的 0 秒当成数据新鲜度")
@@ -1307,6 +1378,9 @@ expect(abs(parsed.virtualTemperature - 31.24) < 0.001,
        "VirtualTemperature原始值同时转换为摄氏度")
 expect(parsed.systemVoltageIn == 20_000 && parsed.systemCurrentIn == 3_250,
        "VoltageIn/CurrentIn使用真机字段名")
+expect(parsed.presentRawFields.contains("PowerTelemetryData.VoltageIn")
+       && parsed.presentRawFields.contains("PowerTelemetryData.CurrentIn"),
+       "输入电压电流保留真机字段路径，供概览页优先展示")
 expect(parsed.accumulatedSystemLoad == 1_183_465_630
        && parsed.systemLoadAccumulatorCount == 134_998
        && parsed.systemPowerInAccumulatorCount == 343_798,
@@ -1513,8 +1587,31 @@ var heroToFull = heroCharging
 heroToFull.isCharging = true
 heroToFull.isFullyCharged = false
 heroToFull.hardwareDetail.avgTimeToFull = 72
-expect(DashboardMetricSnapshot(data: heroToFull, realtimeData: []).timeToFullMinutes == 72,
+let chargeCapacityStart = Date(timeIntervalSince1970: 1_770_050_000)
+let chargeCapacityPoints = [
+    RealtimeDataPoint(timestamp: chargeCapacityStart, voltage: 12.3, amperage: -800,
+                      power: 10, temperature: 30, percent: 71,
+                      isOnAC: false, rawCurrentCapacity: 3_760),
+    RealtimeDataPoint(timestamp: chargeCapacityStart.addingTimeInterval(60), voltage: 12.4,
+                      amperage: 1_800, power: 12, temperature: 30, percent: 72,
+                      isOnAC: true, rawCurrentCapacity: 3_780),
+    RealtimeDataPoint(timestamp: chargeCapacityStart.addingTimeInterval(120), voltage: 12.4,
+                      amperage: 1_700, power: 12, temperature: 30, percent: 72,
+                      isOnAC: true, rawCurrentCapacity: 3_805),
+]
+let timeToFullSnapshot = DashboardMetricSnapshot(
+    data: heroToFull,
+    realtimeData: chargeCapacityPoints
+)
+expect(timeToFullSnapshot.timeToFullMinutes == 72,
        "充电中的合理充满时间透传")
+let timeToFullHelp = DashboardHelp.timeToFull(timeToFullSnapshot)
+expect(timeToFullHelp.result == "1 小时 12 分钟"
+       && timeToFullHelp.rawFields.first(where: { $0.name == "AvgTimeToFull" })?.value.hasPrefix("72") == true,
+       "充满还需卡直接展示系统 AvgTimeToFull，不重新估算")
+expect(timeToFullHelp.trend?.unit == "mAh"
+       && timeToFullHelp.trend?.points.map(\.value) == [3_780, 3_805],
+       "充满还需卡的折线只展示接通电源期间的原始容量变化")
 heroToFull.hardwareDetail.avgTimeToFull = 65535
 expect(DashboardMetricSnapshot(data: heroToFull, realtimeData: []).timeToFullMinutes == nil,
        "65535 哨兵挡掉")
@@ -1759,15 +1856,15 @@ let beatBase = Date(timeIntervalSince1970: 1_785_776_703)
 let gridStamp = MetricReadStamp.gauge(beatBase, polledAt: beatBase.addingTimeInterval(4),
                                       interval: 60)
 expect(MetricFieldFreshness.secondsUntilVisibleRefresh(gridStamp,
-                                                       now: beatBase.addingTimeInterval(30)) == 34,
-       "倒计时算到我们下一次轮询，而不是电量计发布那一刻 [\(MetricFieldFreshness.secondsUntilVisibleRefresh(gridStamp, now: beatBase.addingTimeInterval(30)))]")
+                                                       now: beatBase.addingTimeInterval(30)) == 30,
+       "倒计时算到一秒探针发现下一帧的时刻 [\(MetricFieldFreshness.secondsUntilVisibleRefresh(gridStamp, now: beatBase.addingTimeInterval(30)))]")
 expect(MetricFieldFreshness.secondsUntilVisibleRefresh(gridStamp,
-                                                       now: beatBase.addingTimeInterval(64)) == 0,
-       "归零的那一刻正是屏幕上的值真的换掉的那一刻")
-// 这正是用户看到的现象：倒计时走完，值又过了十秒才动
+                                                       now: beatBase.addingTimeInterval(60)) == 0,
+       "一秒探针使发布时刻与屏幕刷新时刻落在同一秒")
+// 新调度不再把十秒历史节拍误算成硬件发现延迟。
 expect(MetricFieldFreshness.secondsUntilVisibleRefresh(gridStamp,
-                                                       now: beatBase.addingTimeInterval(60)) == 4,
-       "旧算法在这一刻已经归零，新算法还剩 4 秒——差的就是轮询滞后")
+                                                       now: beatBase.addingTimeInterval(60)) == 0,
+       "一秒探针不保留旧十秒轮询滞后")
 // 没有轮询时刻的旧调用点退回原行为
 let plainStamp = MetricReadStamp.gauge(beatBase, interval: 60)
 expect(MetricFieldFreshness.secondsUntilVisibleRefresh(plainStamp,
@@ -1818,7 +1915,7 @@ let snappedRight = MetricHelpDrawer.nearestTrendPoint(hoverPoints, to: hoverBase
 expect(snappedRight?.timestamp == hoverBase.addingTimeInterval(50), "指针在序列右侧时吸附到最后一个点")
 expect(MetricHelpDrawer.nearestTrendPoint([], to: hoverBase) == nil, "空序列不返回读数")
 expect(MetricHelpDrawer.nearestTrendPoint(hoverPoints, to: nil) == nil,
-       "没有选中位置时不画读数，不能默认落在最后一个点上变成常驻标记")
+       "没有选中位置时不画悬浮十字线，具体值由每个点自己的数据标签常驻展示")
 let stepHoverPoints = [
     MetricHelpTrendPoint(timestamp: hoverBase, value: 65),
     MetricHelpTrendPoint(timestamp: hoverBase.addingTimeInterval(60), value: 0),
@@ -1841,6 +1938,46 @@ expect(hoverText.contains("11.0"), "读数带上该点的功率值 [\(hoverText)
 expect(hoverText.hasSuffix("W"), "默认单位是瓦 [\(hoverText)]")
 expect(MetricHelpDrawer.trendHoverText(hoverPoints[2], unit: "℃").hasSuffix("℃"),
        "温度曲线的读数带摄氏度，不硬写成瓦")
+expect(MetricHelpDrawer.trendDataLabelText(hoverPoints[2], unit: "V", fractionDigits: 2) == "11.00 V",
+       "每个折线点的数据标签按指标精度显示具体数值和单位")
+expect(MetricHelpDrawer.trendDataLabelText(hoverPoints[2], unit: "", fractionDigits: 0) == "11",
+       "无单位指标的数据标签不追加多余空格")
+let estimatedLabelPoint = MetricHelpTrendPoint(
+    timestamp: hoverBase,
+    value: 15.4,
+    quality: .estimated
+)
+let fittedLabelPoint = MetricHelpTrendPoint(
+    timestamp: hoverBase,
+    value: 15.4,
+    quality: .fitted
+)
+expect(MetricHelpDrawer.trendDataLabelText(estimatedLabelPoint, unit: "W", fractionDigits: 1) == "15.4 W E"
+       && MetricHelpDrawer.trendDataLabelText(fittedLabelPoint, unit: "W", fractionDigits: 1) == "15.4 W E",
+       "预估与缺口拟合点统一追加 E，稳定点不追加质量后缀")
+expect(MetricHelpDrawer.trendHoverText(estimatedLabelPoint).hasSuffix("15.4 W E"),
+       "悬停读数沿用 E 后缀，不再展开第二套质量文案")
+expect(DashboardHelp.helpQualifiedPowerText(watts: 15.4, quality: .stable) == "15.4 W"
+       && DashboardHelp.helpQualifiedPowerText(watts: 15.4, quality: .estimated) == "15.4 W E",
+       "帮助抽屉稳定功率只显示数值，预估功率追加 E")
+expect(dashboardText("p.trend_estimated_marker_note") == "E 表示预估值。",
+       "图表备注解释 E 是预估值")
+let oneHourAxisFixture = (0..<20).map {
+    MetricHelpTrendPoint(timestamp: hoverBase.addingTimeInterval(Double($0) * 180), value: Double($0))
+}
+let oneHourAxisTicks = MetricHelpDrawer.trendXAxisTickDates(oneHourAxisFixture)
+expect(oneHourAxisTicks.count >= 10
+       && oneHourAxisTicks.first == oneHourAxisFixture.first?.timestamp
+       && oneHourAxisTicks.last == oneHourAxisFixture.last?.timestamp,
+       "1 小时横向滚动图按真实三分钟桶持续显示 X 轴时间，并保留首尾刻度")
+let dayAxisFixture = (0..<40).map {
+    MetricHelpTrendPoint(timestamp: hoverBase.addingTimeInterval(Double($0) * 2_160), value: Double($0))
+}
+let dayAxisTicks = MetricHelpDrawer.trendXAxisTickDates(dayAxisFixture)
+expect(dayAxisTicks.count >= 20
+       && dayAxisTicks.first == dayAxisFixture.first?.timestamp
+       && dayAxisTicks.last == dayAxisFixture.last?.timestamp,
+       "24 小时横向滚动图按真实三十六分钟桶持续显示 X 轴时间，并保留首尾刻度")
 
 // 三档范围共用同一份 24 小时原始序列；默认档必须始终是 10 分钟。
 // 图表展示的是已封闭分桶，不是后台 10 秒轮询点。
@@ -1910,6 +2047,25 @@ let realtimeRoundTrip = try! JSONDecoder().decode([RealtimeDataPoint].self, from
 expect(realtimeRoundTrip.count == adapterPoints.count
        && realtimeRoundTrip.last?.power == adapterPoints.last?.power,
        "24 小时实时采样可编码并在重启后恢复")
+let qualityPoint = RealtimeDataPoint(
+    timestamp: trendBase, voltage: 13, amperage: 1_000, power: 13,
+    temperature: 30, percent: 50, inputPower: 26, isOnAC: true,
+    adapterOutputPower: 26, batteryPower: 13, chargingPower: 13,
+    systemPowerQuality: .stable, adapterInputQuality: .estimated,
+    batteryPowerQuality: .estimated, chargingPowerQuality: .estimated,
+    systemPowerOrigin: .batteryDataSystemPower,
+    adapterInputOrigin: .systemPowerIn,
+    batteryPowerOrigin: .batteryVoltageTimesCurrent,
+    chargingPowerOrigin: .batteryVoltageTimesCurrent
+)
+let qualityRoundTrip = try! JSONDecoder().decode(
+    RealtimeDataPoint.self,
+    from: JSONEncoder().encode(qualityPoint)
+)
+expect(qualityRoundTrip.systemPowerQuality == .stable
+       && qualityRoundTrip.adapterInputQuality == .estimated
+       && qualityRoundTrip.batteryPowerOrigin == .batteryVoltageTimesCurrent,
+       "十秒历史样本持久化每个功率值的估算/稳定质量与来源")
 var legacyRealtimeJSONObject = try! JSONSerialization.jsonObject(with: realtimeRoundTripData) as! [[String: Any]]
 for index in legacyRealtimeJSONObject.indices {
     legacyRealtimeJSONObject[index].removeValue(forKey: "sampleCount")
@@ -1919,31 +2075,66 @@ for index in legacyRealtimeJSONObject.indices {
     legacyRealtimeJSONObject[index].removeValue(forKey: "chargingPower")
     legacyRealtimeJSONObject[index].removeValue(forKey: "cycleCount")
     legacyRealtimeJSONObject[index].removeValue(forKey: "healthPercent")
+    legacyRealtimeJSONObject[index].removeValue(forKey: "appleRawBatteryVoltage")
+    legacyRealtimeJSONObject[index].removeValue(forKey: "instantAmperage")
 }
 let legacyRealtimeData = try! JSONSerialization.data(withJSONObject: legacyRealtimeJSONObject)
 let legacyRealtimeDecoded = try? JSONDecoder().decode([RealtimeDataPoint].self, from: legacyRealtimeData)
 expect(legacyRealtimeDecoded?.first?.sampleCount == 1,
        "升级后仍能读取旧版实时历史，新增字段缺失时按一个真实样本处理")
+expect(legacyRealtimeDecoded?.first?.appleRawBatteryVoltage == nil
+       && legacyRealtimeDecoded?.first?.instantAmperage == nil,
+       "旧版历史缺少新增电气字段时解码为 nil，不把 0 伪装成读数")
+let oldQualityJSON = """
+{"timestamp":0,"voltage":13,"amperage":0,"power":10,"temperature":30,"percent":50,"isOnAC":false}
+""".data(using: .utf8)!
+let oldQualityPoint = try? JSONDecoder().decode(RealtimeDataPoint.self, from: oldQualityJSON)
+expect(oldQualityPoint?.systemPowerQuality == nil
+       && oldQualityPoint?.adapterInputQuality == nil
+       && oldQualityPoint?.batteryPowerQuality == nil
+       && oldQualityPoint?.chargingPowerQuality == nil,
+       "旧历史缺少质量字段时保持未知，不能自动升级为稳定值")
 let archiveBase = RealtimeDataPoint(timestamp: hoverBase, voltage: 13, amperage: 100,
                                     power: 10, temperature: 30, percent: 80,
                                     isOnAC: true, adapterRatedPower: 65,
                                     adapterDescription: "pd charger",
-                                    cycleCount: 200, healthPercent: 95)
+                                    cycleCount: 200, healthPercent: 95,
+                                    appleRawBatteryVoltage: 12.8,
+                                    instantAmperage: 200,
+                                    systemVoltageIn: 20,
+                                    systemCurrentIn: 3.0)
 let archiveNext = RealtimeDataPoint(timestamp: hoverBase.addingTimeInterval(10), voltage: 13.2,
                                     amperage: 300, power: 14, temperature: 32, percent: 80,
                                     isOnAC: true, adapterRatedPower: 30,
                                     adapterDescription: "compact pd charger",
-                                    cycleCount: 200, healthPercent: 95)
+                                    cycleCount: 200, healthPercent: 95,
+                                    appleRawBatteryVoltage: 13.0,
+                                    instantAmperage: 400,
+                                    systemVoltageIn: 20,
+                                    systemCurrentIn: 3.2)
 let archiveBucket = TelemetryHistoryArchive.appending(
     archiveNext,
     to: TelemetryHistoryArchive.appending(archiveBase, to: [])
 )
 expect(archiveBucket.count == 1 && archiveBucket[0].sampleCount == 2
-       && abs(archiveBucket[0].power - 12) < 0.001,
+       && abs(archiveBucket[0].power - 12) < 0.001
+       && abs((archiveBucket[0].appleRawBatteryVoltage ?? 0) - 12.9) < 0.001
+       && abs((archiveBucket[0].instantAmperage ?? 0) - 300) < 0.001,
        "永久档案把同一三分钟桶压成带真实样本数的均值")
 expect(archiveBucket[0].adapterRatedPower == 30
        && archiveBucket[0].adapterDescription == "compact pd charger",
        "适配器身份在归档桶中取最新状态，不把 65W 与 30W 平均成虚构规格")
+let archiveInvalidPower = TelemetryHistoryArchive.appending(
+    RealtimeDataPoint(timestamp: hoverBase.addingTimeInterval(15), voltage: 13.1,
+                      amperage: 50, power: 11, temperature: 31, percent: 80,
+                      isOnAC: true, adapterRatedPower: 30,
+                      adapterDescription: "compact pd charger"),
+    to: archiveBucket
+)
+expect(archiveInvalidPower[0].inputPower == nil
+       && archiveInvalidPower[0].adapterOutputPower == nil
+       && archiveInvalidPower[0].chargingPower == nil,
+       "三分钟归档遇到确认中的 nil 功率会清空旧值，不跨样本伪造稳定输入")
 let archiveUnplugged = TelemetryHistoryArchive.appending(
     RealtimeDataPoint(timestamp: hoverBase.addingTimeInterval(20), voltage: 13,
                       amperage: -300, power: 12, temperature: 31, percent: 80,
@@ -1952,7 +2143,9 @@ let archiveUnplugged = TelemetryHistoryArchive.appending(
 )
 expect(archiveUnplugged[0].isOnAC == false
        && archiveUnplugged[0].adapterRatedPower == nil
-       && archiveUnplugged[0].adapterDescription == nil,
+       && archiveUnplugged[0].adapterDescription == nil
+       && archiveUnplugged[0].systemVoltageIn == nil
+       && archiveUnplugged[0].systemCurrentIn == nil,
        "同一归档桶内拔出电源会清空充电器身份，并保留 0W 状态所需的断开标志")
 let retentionNow = hoverBase.addingTimeInterval(24 * 60 * 60)
 let retentionFixture = [
@@ -1974,6 +2167,12 @@ let panelsWithTrend: [(String, MetricHelpContent)] = [
     ("充电功率", DashboardHelp.chargingPower(trendSnapshot)),
     ("适配器输出功率", DashboardHelp.adapterOutputPower(trendSnapshot)),
     ("电池温度", DashboardHelp.temperature(trendSnapshot)),
+    ("电池组电压", DashboardHelp.batteryVoltage(trendSnapshot)),
+    ("原始电池组电压", DashboardHelp.rawBatteryVoltage(trendSnapshot)),
+    ("输入电压", DashboardHelp.inputVoltage(trendSnapshot)),
+    ("平滑电池电流", DashboardHelp.smoothedBatteryCurrent(trendSnapshot)),
+    ("瞬时电池电流", DashboardHelp.instantBatteryCurrent(trendSnapshot)),
+    ("输入电流", DashboardHelp.inputCurrent(trendSnapshot)),
 ]
 for (name, panel) in panelsWithTrend {
     expect(panel.trend?.isPlottable == true,
@@ -1986,6 +2185,51 @@ expect(DashboardHelp.temperature(trendSnapshot).trend?.unit == "℃"
        "温度曲线用摄氏度且不从 0 起，否则几度的波动会被压平")
 expect(DashboardHelp.power(trendSnapshot).trend?.baselineAtZero == true,
        "功率曲线从 0 起，「一半的瓦数」就该看起来是一半")
+expect(DashboardHelp.batteryVoltage(trendSnapshot).trend?.baselineAtZero == false
+       && DashboardHelp.rawBatteryVoltage(trendSnapshot).trend?.valueFractionDigits == 2,
+       "两种电池电压用 V、两位小数和非零基线显示细小变化")
+expect(DashboardHelp.smoothedBatteryCurrent(trendSnapshot).trend?.baselineAtZero == false
+       && DashboardHelp.instantBatteryCurrent(trendSnapshot).trend?.points.contains(where: { $0.value > 0 }) == true,
+       "带符号电池电流使用可容纳负值的纵轴，并保留独立瞬时序列")
+let signedCurrentPoints = [-600.0, 0, 700].enumerated().map { offset, current in
+    RealtimeDataPoint(
+        timestamp: hoverBase.addingTimeInterval(Double(offset * 10)),
+        voltage: 12.8,
+        amperage: current,
+        power: 10,
+        temperature: 30,
+        percent: 70,
+        instantAmperage: current
+    )
+}
+let signedCurrentSnapshot = DashboardMetricSnapshot(
+    data: wholeMacInputData,
+    realtimeData: signedCurrentPoints
+)
+expect(DashboardHelp.smoothedBatteryCurrent(signedCurrentSnapshot).trend?.points.map(\.value) == [-600, 0, 700]
+       && DashboardHelp.instantBatteryCurrent(signedCurrentSnapshot).trend?.points.map(\.value) == [-600, 0, 700],
+       "平滑和瞬时电流趋势都保留负值、零和正值")
+let inputEpochPoints = [
+    RealtimeDataPoint(timestamp: hoverBase, voltage: 12.8, amperage: 0, power: 10,
+                      temperature: 30, percent: 70, isOnAC: true,
+                      powerEpochID: 1, systemVoltageIn: 20, systemCurrentIn: 3),
+    RealtimeDataPoint(timestamp: hoverBase.addingTimeInterval(10), voltage: 12.8, amperage: 0,
+                      power: 10, temperature: 30, percent: 70, isOnAC: true,
+                      powerEpochID: 1, systemVoltageIn: 20, systemCurrentIn: 3),
+    RealtimeDataPoint(timestamp: hoverBase.addingTimeInterval(20), voltage: 12.8, amperage: 0,
+                      power: 10, temperature: 30, percent: 70, isOnAC: false),
+    RealtimeDataPoint(timestamp: hoverBase.addingTimeInterval(30), voltage: 12.8, amperage: 0,
+                      power: 10, temperature: 30, percent: 70, isOnAC: true,
+                      powerEpochID: 2, systemVoltageIn: 15, systemCurrentIn: 2),
+    RealtimeDataPoint(timestamp: hoverBase.addingTimeInterval(40), voltage: 12.8, amperage: 0,
+                      power: 10, temperature: 30, percent: 70, isOnAC: true,
+                      powerEpochID: 2, systemVoltageIn: 15, systemCurrentIn: 2),
+]
+let inputEpochSnapshot = DashboardMetricSnapshot(data: wholeMacInputData, realtimeData: inputEpochPoints)
+let inputEpochTrend = DashboardHelp.inputVoltage(inputEpochSnapshot).trend
+expect(Set(inputEpochTrend?.points.map(\.segmentID) ?? []).count == 2
+       && inputEpochTrend?.preservesSourceSegments == true,
+       "输入电压趋势在拔插与新 epoch 边界断线，不连接两个适配器会话")
 // 十分钟缓冲区里它们是一条纹丝不动的直线，画出来等于假装有分辨率
 expect(DashboardHelp.cycleCount(trendSnapshot).trend == nil
        && DashboardHelp.health(trendSnapshot).trend == nil,
@@ -2083,9 +2327,116 @@ print("── 容量放电速度：五分钟实测、断段与趋势口径")
 
 expect(DashboardOverviewMetric.allCases == [
     .currentPower, .adapterPower, .adapterOutputPower,
-    .chargingPower, .batteryLevel, .dischargeRate,
-    .temperature, .cycles, .health,
-], "总览九卡固定按 3×3 产品顺序排列")
+    .chargingPower, .dischargePower, .chargingCurrent, .timeToFull, .dischargeCurrent,
+    .batteryLevel, .dischargeRate, .temperature, .cycles, .health,
+    .batteryVoltage, .inputVoltage, .inputCurrent,
+], "总览十六个指标身份保持稳定")
+
+expect(DashboardOverviewMetricGroup.allCases == [
+    .batteryBasic, .batteryDischarge, .batteryCharging, .charger, .computer,
+], "总览按电池基本参数、放电、充电、充电器、电脑主机顺序分组")
+expect(DashboardOverviewMetricGroup.batteryBasic.defaultMetrics == [
+    .batteryLevel, .batteryVoltage, .health, .cycles, .temperature,
+] && DashboardOverviewMetricGroup.batteryDischarge.defaultMetrics == [
+    .dischargePower, .dischargeCurrent, .dischargeRate,
+] && DashboardOverviewMetricGroup.batteryCharging.defaultMetrics == [
+    .chargingPower, .chargingCurrent, .timeToFull,
+] && DashboardOverviewMetricGroup.charger.defaultMetrics == [
+    .adapterPower, .adapterOutputPower, .inputVoltage, .inputCurrent,
+  ] && DashboardOverviewMetricGroup.computer.defaultMetrics == [.currentPower],
+       "十六卡按数据关系排成电池三小组、充电器组和电脑主机组")
+expect(Set(DashboardOverviewMetricGroup.allCases.flatMap(\.defaultMetrics))
+        == Set(DashboardOverviewMetric.allCases),
+       "分组必须无遗漏覆盖全部十六项指标")
+
+let overviewOrderSuite = "BatteryMonitorTests.OverviewMetricOrder.\(UUID().uuidString)"
+let overviewOrderDefaults = UserDefaults(suiteName: overviewOrderSuite)!
+overviewOrderDefaults.removePersistentDomain(forName: overviewOrderSuite)
+let overviewOrder = DashboardOverviewSettings(defaults: overviewOrderDefaults)
+expect(overviewOrder.metrics(in: .batteryBasic)
+       == DashboardOverviewMetricGroup.batteryBasic.defaultMetrics,
+       "首次启动使用每组 canonical 默认顺序")
+let firstHoverOrder = DashboardOverviewSettings.orderByMoving(
+    .batteryLevel,
+    onto: .health,
+    in: DashboardOverviewMetricGroup.batteryBasic.defaultMetrics,
+    allowed: DashboardOverviewMetricGroup.batteryBasic.defaultMetrics
+)
+let returnHoverOrder = firstHoverOrder.flatMap {
+    DashboardOverviewSettings.orderByMoving(
+        .batteryLevel,
+        onto: .batteryVoltage,
+        in: $0,
+        allowed: DashboardOverviewMetricGroup.batteryBasic.defaultMetrics
+    )
+}
+expect(firstHoverOrder == [
+    .batteryVoltage, .health, .batteryLevel, .cycles, .temperature,
+] && returnHoverOrder == DashboardOverviewMetricGroup.batteryBasic.defaultMetrics,
+       "拖动预览会移动空位，向前或向后经过卡片时两侧顺序连续让位")
+expect(
+    DashboardOverviewSettings.destinationIndex(
+        forDraggedCenterX: 299.9,
+        comparedWith: [300, 500, 700, 900]
+    ) == 0
+    && DashboardOverviewSettings.destinationIndex(
+        forDraggedCenterX: 300,
+        comparedWith: [300, 500, 700, 900]
+    ) == 0
+    && DashboardOverviewSettings.destinationIndex(
+        forDraggedCenterX: 300.1,
+        comparedWith: [300, 500, 700, 900]
+    ) == 1
+    && DashboardOverviewSettings.destinationIndex(
+        forDraggedCenterX: 900.1,
+        comparedWith: [300, 500, 700, 900]
+    ) == 4,
+    "拖动卡与其他卡中轴线的左右顺序真正反转后才换位"
+)
+expect(
+    DashboardOverviewSettings.orderByMoving(
+        .batteryLevel,
+        to: 3,
+        in: DashboardOverviewMetricGroup.batteryBasic.defaultMetrics,
+        allowed: DashboardOverviewMetricGroup.batteryBasic.defaultMetrics
+    ) == [.batteryVoltage, .health, .cycles, .batteryLevel, .temperature],
+    "中轴线跨过多个卡片时直接落到对应槽位"
+)
+expect(!overviewOrder.commit(
+    [.batteryLevel, .batteryVoltage],
+    in: .batteryBasic
+) && overviewOrder.metrics(in: .batteryBasic)
+        == DashboardOverviewMetricGroup.batteryBasic.defaultMetrics,
+       "预览提交必须是完整同组排列，部分或跨组成员不能持久化")
+expect(overviewOrder.move(.temperature, onto: .batteryVoltage, in: .batteryBasic)
+       && overviewOrder.metrics(in: .batteryBasic) == [
+            .batteryLevel, .temperature, .batteryVoltage, .health, .cycles,
+       ], "同组拖拽把卡片移动到目标卡片位置")
+expect(!overviewOrder.move(.adapterPower, onto: .batteryLevel, in: .batteryBasic)
+       && overviewOrder.metrics(in: .charger)
+            == DashboardOverviewMetricGroup.charger.defaultMetrics,
+       "跨组拖拽被拒绝且两个组顺序都不受影响")
+let restoredOverviewOrder = DashboardOverviewSettings(defaults: overviewOrderDefaults)
+expect(restoredOverviewOrder.metrics(in: .batteryBasic)
+       == overviewOrder.metrics(in: .batteryBasic),
+       "同组自定义顺序在重启后恢复")
+overviewOrderDefaults.set(
+    ["temperature", "unknown.future.metric", "temperature"],
+    forKey: "dashboard.overview.metricOrder.batteryBasic"
+)
+let migratedOverviewOrder = DashboardOverviewSettings(defaults: overviewOrderDefaults)
+expect(migratedOverviewOrder.metrics(in: .batteryBasic) == [
+    .temperature, .batteryLevel, .batteryVoltage, .health, .cycles,
+], "旧设置过滤未知和重复项，并把新增指标按默认顺序补到末尾")
+overviewOrderDefaults.set(
+    ["chargingPower", "chargingCurrent"],
+    forKey: "dashboard.overview.metricOrder.batteryCharging"
+)
+let migratedChargingOrder = DashboardOverviewSettings(defaults: overviewOrderDefaults)
+expect(migratedChargingOrder.metrics(in: .batteryCharging) == [
+    .chargingPower, .chargingCurrent, .timeToFull,
+], "旧版充电组顺序会自动追加系统充满时间卡")
+overviewOrderDefaults.removePersistentDomain(forName: overviewOrderSuite)
 
 func dischargeSamples(
     count: Int,
@@ -2254,6 +2605,30 @@ expect(levelHelp.trend?.unit == "%"
 expect(levelHelp.title == dashboardText("shell.battery_level")
        && levelHelp.result.hasSuffix("%"),
        "电池电量卡/抽屉标题与百分比单位文案正确")
+let rawCapacityTrendPoints = (0..<3).map { index in
+    RealtimeDataPoint(
+        timestamp: dischargeNow.addingTimeInterval(Double(index) * 60),
+        voltage: 12.9,
+        amperage: -1_000,
+        power: 12,
+        temperature: 31,
+        percent: 70 - index,
+        rawCurrentCapacity: 4_000 - index * 12,
+        rawMaxCapacity: 4_107 - index
+    )
+}
+let rawCapacityHelp = DashboardHelp.stateOfCharge(
+    DashboardMetricSnapshot(data: dischargeBattery, realtimeData: rawCapacityTrendPoints)
+)
+expect(rawCapacityHelp.additionalTrends.count == 2
+       && rawCapacityHelp.additionalTrends.map(\.unit) == ["mAh", "mAh"]
+       && rawCapacityHelp.additionalTrends.allSatisfy {
+           $0.valueFractionDigits == 0 && !$0.baselineAtZero
+       },
+       "原始剩余容量与当前满充容量各自使用独立 mAh 趋势图")
+expect(rawCapacityHelp.additionalTrends[0].points.map(\.value) == [4_000, 3_988, 3_976]
+       && rawCapacityHelp.additionalTrends[1].points.map(\.value) == [4_107, 4_106, 4_105],
+       "两个容量趋势分别读取 AppleRawCurrentCapacity 与 AppleRawMaxCapacity 历史")
 let measuredDischarge = standardState.measuredPoint!
 let dischargeHelp = DashboardHelp.dischargeRate(
     DashboardMetricSnapshot(data: dischargeBattery, realtimeData: standardDischarge),
@@ -2365,7 +2740,7 @@ expect(stalled?.source == .measured && (stalled?.percentPerMinute ?? 0) > 0,
 let shortWindow = chargingSamples([3900, 4000], step: 20, endingAt: speedNow)
 let shortResult = ChargeSpeedEstimate.resolve(data: chargingBattery,
                                               samples: shortWindow, now: speedNow)
-expect(shortResult?.source == .derived,
+expect(shortResult?.source == .estimated,
        "窗口短于 110 秒时退回功率推算 [\(String(describing: shortResult?.source))]")
 if let shortResult {
     let expectedDerived = 2500.0 / 4107.0 * 100 / 60
@@ -2374,7 +2749,7 @@ if let shortResult {
 }
 
 expect(ChargeSpeedEstimate.resolve(data: chargingBattery, samples: [], now: speedNow)?.source
-       == .derived, "刚插电没有历史样本时仍能给出功率推算值")
+       == .estimated, "刚插电没有历史样本时仍能给出功率推算值")
 
 // 拔插过一次：跨越会话边界的样本不能拿来算
 let brokenSession = [
@@ -2385,7 +2760,7 @@ let brokenSession = [
                       temperature: 31, percent: 60, isOnAC: true, rawCurrentCapacity: 4000),
 ]
 expect(ChargeSpeedEstimate.resolve(data: chargingBattery,
-                                   samples: brokenSession, now: speedNow)?.source == .derived,
+                                   samples: brokenSession, now: speedNow)?.source == .estimated,
        "样本跨越拔电边界时不做差分，退回功率推算")
 
 // 用户截图那一幕：96%、大功率进电，剩余空间只有 4%
@@ -2422,6 +2797,170 @@ fullBattery.percent = 100
 expect(ChargeSpeedEstimate.resolve(data: fullBattery, samples: measuredSamples,
                                    now: speedNow) == nil,
        "已满电时不显示 +0%，返回 nil")
+
+let decimalDemo = ChargeSpeedEstimate(
+    percentPerMinute: 0.8,
+    headroomPercent: 13,
+    timeToFullMinutes: 20,
+    source: .estimated,
+    estimationBasis: .historicalProfile,
+    evidenceAt: speedNow
+)
+expect(ChargingMomentumHero.projectionUpdatesPerSecond == 10
+       && abs(ChargingMomentumHero.projectionRefreshInterval - 0.1) < 0.000001,
+       "充电速度演示每 0.1 秒刷新一次，一秒显示十个连续拟合帧")
+expect(abs(decimalDemo.percentPerSecond - 0.0133333333) < 0.000001,
+       "87→91/5分钟折算为每秒约0.01333个百分点")
+expect(abs(decimalDemo.simulatedPercent(startingAt: 87, afterSeconds: 37.5) - 87.5) < 0.000001,
+       "系统没有88整数状态时，小数轨迹仍可连续拟合到87.50")
+expect(decimalDemo.simulatedPercent(startingAt: 87, afterSeconds: 300) == 91,
+       "速度演示可把87.00连续走到91.00，但不改真实电量")
+
+let profileFrames = [
+    RealtimeDataPoint(
+        timestamp: speedNow.addingTimeInterval(-180), voltage: 13, amperage: 2_000,
+        power: 12, temperature: 31, percent: 86, isOnAC: true,
+        rawCurrentCapacity: 4_000, adapterRatedPower: 65, powerEpochID: 7,
+        batteryFlowState: .charging, gaugeFrameAt: speedNow.addingTimeInterval(-180),
+        rawMaxCapacity: 4_100
+    ),
+    RealtimeDataPoint(
+        timestamp: speedNow.addingTimeInterval(-120), voltage: 13, amperage: 2_000,
+        power: 12, temperature: 31, percent: 87, isOnAC: true,
+        rawCurrentCapacity: 4_020, adapterRatedPower: 65, powerEpochID: 7,
+        batteryFlowState: .charging, gaugeFrameAt: speedNow.addingTimeInterval(-120),
+        rawMaxCapacity: 4_100
+    ),
+    RealtimeDataPoint(
+        timestamp: speedNow.addingTimeInterval(-60), voltage: 13, amperage: 2_000,
+        power: 12, temperature: 31, percent: 88, isOnAC: true,
+        rawCurrentCapacity: 4_040, adapterRatedPower: 65, powerEpochID: 7,
+        batteryFlowState: .charging, gaugeFrameAt: speedNow.addingTimeInterval(-60),
+        rawMaxCapacity: 4_100
+    ),
+]
+let historicalProfile = HistoricalChargeSpeedProfile.resolve(
+    samples: profileFrames,
+    adapterRatedWatts: 65,
+    currentPercent: 87,
+    now: speedNow
+)
+expect(historicalProfile?.segmentCount == 2
+       && abs((historicalProfile?.percentPerMinute ?? 0) - (20.0 / 4_100 * 100)) < 0.000001,
+       "冷启动历史只取同适配器功率、相近SOC的Gauge容量段中位速率")
+expect(HistoricalChargeSpeedProfile.resolve(
+    samples: profileFrames, adapterRatedWatts: 30, currentPercent: 87, now: speedNow
+) == nil, "不同适配器功率的历史不能用于冷启动拟合")
+expect(HistoricalChargeSpeedProfile.resolve(
+    samples: profileFrames, adapterRatedWatts: 65, currentPercent: 50, now: speedNow
+) == nil, "不同SOC阶段的历史不能用于冷启动拟合")
+
+// MARK: - 离线充电 Benchmark
+
+print("── 离线充电 Benchmark：严格 cohort、实测解锁与 95% 上限")
+
+let benchmarkURL = testFixtureRoot.appendingPathComponent("charging-benchmark-test.json")
+if let benchmarkData = try? Data(contentsOf: benchmarkURL),
+   let benchmarkCatalog = try? JSONDecoder().decode(ChargingBenchmarkCatalog.self,
+                                                    from: benchmarkData),
+   let benchmarkCohort = benchmarkCatalog.cohorts.first {
+    func benchmarkEstimate(_ rate: Double,
+                           source: ChargeSpeedEstimate.Source = .measured) -> ChargeSpeedEstimate {
+        ChargeSpeedEstimate(
+            percentPerMinute: rate,
+            headroomPercent: 50,
+            timeToFullMinutes: 60,
+            source: source,
+            measuredWindowSeconds: source == .measured ? 120 : nil,
+            evidenceAt: speedNow
+        )
+    }
+
+    let estimatedLocked = benchmarkCatalog.evaluate(
+        estimate: benchmarkEstimate(0.8, source: .estimated),
+        modelIdentifier: "Mac16,12", currentPercent: 50, systemLoadWatts: 10
+    )
+    expect(estimatedLocked.state == .estimatedLocked,
+           "推断速度禁止排名，等实测窗口完成后再解锁")
+
+    expect(benchmarkCatalog.evaluate(
+        estimate: benchmarkEstimate(0.8), modelIdentifier: "Mac99,1",
+        currentPercent: 50, systemLoadWatts: 10
+    ).state == .insufficientSample, "错误机型不能匹配参考 cohort")
+    expect(benchmarkCatalog.evaluate(
+        estimate: benchmarkEstimate(0.8), modelIdentifier: "Mac16,12",
+        currentPercent: 70, systemLoadWatts: 10
+    ).state == .insufficientSample, "错误 SOC 区间不能匹配参考 cohort")
+    expect(benchmarkCatalog.evaluate(
+        estimate: benchmarkEstimate(0.8), modelIdentifier: "Mac16,12",
+        currentPercent: 50, systemLoadWatts: 20
+    ).state == .insufficientSample, "错误负载档不能匹配参考 cohort")
+
+    let smallCohort = ChargingBenchmarkCohort(
+        id: benchmarkCohort.id, dataVersion: benchmarkCohort.dataVersion,
+        methodVersion: benchmarkCohort.methodVersion,
+        participantAggregation: benchmarkCohort.participantAggregation,
+        source: benchmarkCohort.source,
+        collectedAt: benchmarkCohort.collectedAt,
+        modelIdentifier: benchmarkCohort.modelIdentifier,
+        socRange: benchmarkCohort.socRange,
+        systemLoadRangeWatts: benchmarkCohort.systemLoadRangeWatts,
+        independentParticipants: 29,
+        percentiles: benchmarkCohort.percentiles
+    )
+    expect(ChargingBenchmarkCatalog(schemaVersion: 1, cohorts: [smallCohort]).evaluate(
+        estimate: benchmarkEstimate(0.8), modelIdentifier: "Mac16,12",
+        currentPercent: 50, systemLoadWatts: 10
+    ).state == .insufficientSample, "少于 30 位独立参与者不解锁排名")
+
+    var nonMonotonic = benchmarkCohort.percentiles
+    nonMonotonic[1] = ChargingBenchmarkPercentile(percentile: 10, percentPerMinute: 0.10)
+    let invalidCohort = ChargingBenchmarkCohort(
+        id: benchmarkCohort.id, dataVersion: benchmarkCohort.dataVersion,
+        methodVersion: benchmarkCohort.methodVersion,
+        participantAggregation: benchmarkCohort.participantAggregation,
+        source: benchmarkCohort.source,
+        collectedAt: benchmarkCohort.collectedAt,
+        modelIdentifier: benchmarkCohort.modelIdentifier,
+        socRange: benchmarkCohort.socRange,
+        systemLoadRangeWatts: benchmarkCohort.systemLoadRangeWatts,
+        independentParticipants: benchmarkCohort.independentParticipants,
+        percentiles: nonMonotonic
+    )
+    expect(!invalidCohort.hasValidPercentiles
+           && ChargingBenchmarkCatalog(schemaVersion: 1, cohorts: [invalidCohort]).evaluate(
+                estimate: benchmarkEstimate(0.8), modelIdentifier: "Mac16,12",
+                currentPercent: 50, systemLoadWatts: 10
+           ).state == .insufficientSample,
+           "分位点不严格单调时整个 cohort 作废")
+
+    let below = benchmarkCatalog.evaluate(
+        estimate: benchmarkEstimate(0.20), modelIdentifier: "Mac16,12",
+        currentPercent: 50, systemLoadWatts: 10
+    )
+    let common = benchmarkCatalog.evaluate(
+        estimate: benchmarkEstimate(0.45), modelIdentifier: "Mac16,12",
+        currentPercent: 50, systemLoadWatts: 10
+    )
+    let exceeded = benchmarkCatalog.evaluate(
+        estimate: benchmarkEstimate(0.80), modelIdentifier: "Mac16,12",
+        currentPercent: 50, systemLoadWatts: 10
+    )
+    let topFive = benchmarkCatalog.evaluate(
+        estimate: benchmarkEstimate(1.10), modelIdentifier: "Mac16,12",
+        currentPercent: 50, systemLoadWatts: 10
+    )
+    expect(below.state == .belowCommon, "P25 以下提示阶段或负载限制，不包装成胜利")
+    expect(common.state == .commonRange, "P25–P50 显示同机型常见区间")
+    expect(exceeded.state == .exceeded(75) && exceeded.percentile == 75,
+           "高于中位数按 5% 档显示超过约 75% 的参考用户")
+    expect(topFive.state == .topFive && topFive.percentile == 95,
+           "P95 以上只显示同组前 5%，内部上限仍为 95")
+    expect([below, common, exceeded, topFive].allSatisfy { ($0.percentile ?? 0) < 100 },
+           "Benchmark 永不生成 100% 排名")
+} else {
+    expect(false, "离线 Benchmark TestKit fixture 应可从显式测试资源目录读取")
+}
 
 // MARK: - 充电会话历史
 
@@ -2483,9 +3022,11 @@ expect(splitFirst?.endPercent == 62 && splitTracker.progress?.startPercent == 63
 var noiseTracker = ChargingSessionTracker()
 _ = noiseTracker.record(chargeObservation(0, percent: 70, capacity: 3_500))
 _ = noiseTracker.record(chargeObservation(60, percent: 71, capacity: 3_530))
-expect(noiseTracker.record(
+let shortConfirmed = noiseTracker.record(
     chargeObservation(70, charging: false, onAC: false, percent: 71, capacity: 3_530)
-) == nil, "不足 2 分钟的充电片段不会写入历史")
+)
+expect(shortConfirmed?.evidence == .retrospectivelyConfirmed,
+       "不足 2 分钟但有两帧和净容量增长时后验补记")
 
 var noGrowthTracker = ChargingSessionTracker()
 _ = noGrowthTracker.record(chargeObservation(0, percent: 80, capacity: 3_800))
@@ -2555,6 +3096,778 @@ expect(idlePresentation.statusValue(for: .chargeSpeed) == nil
 let sharedSnapshot = DashboardMetricSnapshot(data: chargingBattery, realtimeData: [])
 expect(chargePresentation.value(for: .chargingPower) == sharedSnapshot.chargingPowerText,
        "面板行与概览卡的充电功率文本同源，不会漂移")
+
+// MARK: - 20 分钟充电方向回放
+
+print("── 20 分钟充电方向回放：观测、确认、稳定")
+
+struct PowerReplayPort: Decodable {
+    let attachCount: Int?
+    let detachCount: Int?
+    let hardResetCount: Int?
+    let capabilityMismatch: Int?
+    let electionFailReason: Int?
+    let maxPowerMilliwatts: Int?
+    let pdState: Int?
+    let fetStatus: Int?
+}
+
+struct PowerReplaySample: Decodable {
+    let elapsedSeconds: Double
+    let observedAt: String
+    let externalConnected: Bool?
+    let rawExternalConnected: Bool?
+    let adapterPresent: Bool
+    let adapterRatedWatts: Int?
+    let isCharging: Bool
+    let fullyCharged: Bool
+    let gaugeUpdateTime: Int
+    let currentMilliamps: Int?
+    let batteryVoltageMillivolts: Int?
+    let rawCurrentCapacity: Int?
+    let rawMaxCapacity: Int?
+    let systemPowerInMilliwatts: Int?
+    let systemVoltageInMillivolts: Int?
+    let systemCurrentInMilliamps: Int?
+    let systemPowerInAccumulatorCount: Int64?
+    let systemLoadWatts: Double?
+    let ports: [PowerReplayPort]
+}
+
+let directionFixtureURL = testFixtureRoot.appendingPathComponent("charging-direction-20m.json")
+if let fixtureData = try? Data(contentsOf: directionFixtureURL),
+   let replay = try? JSONDecoder().decode([PowerReplaySample].self, from: fixtureData) {
+    expect(replay.count == 121, "回放 fixture 保留 121 个十秒采样")
+    expect(Set(replay.map(\.gaugeUpdateTime)).count == 35, "重复轮询不会被伪装成新 Gauge 帧")
+    let formatter = ISO8601DateFormatter()
+    formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+    var resolver = PowerAssessmentResolver()
+    var outputs: [Int: PowerAssessment] = [:]
+    var replayTopology: Bool?
+    var replayTopologyChangedAt: Date?
+    for (index, sample) in replay.enumerated() {
+        guard let observed = formatter.date(from: sample.observedAt) else { continue }
+        if replayTopology == nil {
+            replayTopology = sample.externalConnected
+        } else if replayTopology != sample.externalConnected {
+            replayTopology = sample.externalConnected
+            replayTopologyChangedAt = observed
+        }
+        let transitionEstimateReady = replayTopologyChangedAt.map {
+            observed.timeIntervalSince($0) >= BatteryService.connectionEstimateDelay
+        } ?? true
+        let ports = sample.ports.enumerated().map { portIndex, port in
+            BatteryPortControllerDetail(
+                index: portIndex, attachCount: port.attachCount,
+                detachCount: port.detachCount,
+                capabilityMismatch: port.capabilityMismatch,
+                electionFailReason: port.electionFailReason,
+                hardResetCount: port.hardResetCount,
+                maxPowerMilliwatts: port.maxPowerMilliwatts,
+                pdState: port.pdState, fetStatus: port.fetStatus
+            )
+        }
+        outputs[index] = resolver.resolve(PowerAssessmentInput(
+            externalConnected: sample.externalConnected,
+            rawExternalConnected: sample.rawExternalConnected,
+            adapterDetailsPresent: sample.adapterPresent,
+            adapterRatedWatts: sample.adapterRatedWatts,
+            isCharging: sample.isCharging,
+            isFullyCharged: sample.fullyCharged,
+            gaugeUpdateTime: Date(timeIntervalSince1970: TimeInterval(sample.gaugeUpdateTime)),
+            learnedGaugeInterval: 60,
+            currentPercent: 87,
+            fullChargeCapacity: sample.rawMaxCapacity,
+            avgTimeToFullMinutes: 40,
+            rawCurrentCapacity: sample.rawCurrentCapacity,
+            rawMaxCapacity: sample.rawMaxCapacity,
+            batteryCurrentMilliamps: sample.currentMilliamps,
+            batteryVoltageVolts: sample.batteryVoltageMillivolts.map { Double($0) / 1000 },
+            systemPowerInWatts: sample.systemPowerInMilliwatts.map { Double($0) / 1000 },
+            systemVoltageInVolts: sample.systemVoltageInMillivolts.map { Double($0) / 1000 },
+            systemCurrentInAmps: sample.systemCurrentInMilliamps.map { Double($0) / 1000 },
+            systemPowerInAccumulatorCount: sample.systemPowerInAccumulatorCount,
+            systemPowerWatts: sample.systemLoadWatts,
+            systemLoadWatts: sample.systemLoadWatts,
+            portControllers: ports,
+            transitionEstimateReady: transitionEstimateReady,
+            polledAt: observed
+        ))
+    }
+    expect(outputs[6]?.connection.phase == .conflict,
+           "21:38:16 Raw/顶层/端口冲突时进入连接确认态")
+    expect(outputs[7]?.connection.target == .disconnected
+           && outputs[7]?.connection.confidence == .confirmed
+           && outputs[7]?.chargingPower.acceptedValue == 0,
+           "21:38:26 在一个轮询内确认断开并清零充电功率")
+    expect(outputs[8]?.batteryFlow.state == .confirming
+           && outputs[8]?.batteryFlow.confidence == .observed
+           && outputs[8]?.batteryFlow.observedCurrentMilliamps == -1094,
+           "21:38:36 保留负电流观测但不提前定案")
+    expect(outputs[13]?.measurementProgress.stage != .stable
+           && outputs[13]?.chargingPower.acceptedValue == nil,
+           "倒计时到期但没有新 Gauge 帧时继续等待，不能自动升档")
+    expect(outputs[14]?.batteryFlow.state == .confirming
+           && outputs[14]?.batteryFlow.confidence == .corroborated,
+           "21:39:36 首个正向新帧升至80%但继续等待")
+    expect(outputs[20]?.batteryFlow.state == .charging
+           && outputs[20]?.batteryFlow.confidence == .confirmed,
+           "21:40:36 第二个同方向新帧确认稳定充电")
+    expect(outputs[37]?.connection.target == .disconnected
+           && outputs[37]?.batteryFlow.phase == .stale
+           && outputs[37]?.chargingPower.acceptedValue == 0,
+           "21:43:26 拔电立即生效，残留正电流只作为陈旧观测")
+    expect(outputs[49]?.supply.state == .unstable
+           && outputs[49]?.adapterInput.acceptedValue == nil,
+           "21:45:26 HardReset/ElectionFail 让供电进入不稳定态")
+    expect((49...58).allSatisfy { outputs[$0]?.adapterInput.phase != .stable },
+           "15W 反复复位区间不产生稳定适配器输入")
+    expect(outputs[50]?.batteryFlow.state == .confirming
+           && outputs[50]?.chargingPower.acceptedValue == nil,
+           "PD异常建立新epoch，旧方向帧不能参与接电放电确认")
+    expect(outputs[58]?.adapterInput.acceptedValue == nil,
+           "21:46:56 额定65W不能回填成实时输入")
+    expect(outputs[60]?.connection.target == .disconnected
+           && outputs[60]?.adapterInput.acceptedValue == 0
+           && outputs[60]?.adapterInput.valueQuality == .stable,
+           "21:47:16 断开后残留输入电压电流不能推翻稳定 0W")
+
+    // Sanitized replay of samples 214...227 from the one-hour capture
+    // Run-2026-08-13-014229. At 02:19:22 the port counter records a complete
+    // detach/attach inside one poll while the public connection bit has already
+    // returned to true. The following five polls are the exact same input frame.
+    do {
+        let base = Date(timeIntervalSince1970: 1_786_558_692)
+        func ports(attach: Int, detach: Int) -> [BatteryPortControllerDetail] {
+            [BatteryPortControllerDetail(
+                index: 1, attachCount: attach, detachCount: detach,
+                capabilityMismatch: 0, electionFailReason: 0,
+                hardResetCount: 102, maxPowerMilliwatts: 65_000,
+                pdState: 5, fetStatus: 12
+            )]
+        }
+        func input(
+            offset: TimeInterval, gauge: TimeInterval, current: Int,
+            voltage: Int, isCharging: Bool, direct: Double,
+            inputVoltage: Double, inputCurrent: Double, frameID: Int64,
+            load: Double, attach: Int, detach: Int,
+            capacity: Int = 3_800, maxCapacity: Int = 4_100
+        ) -> PowerAssessmentInput {
+            PowerAssessmentInput(
+                externalConnected: true, rawExternalConnected: true,
+                adapterDetailsPresent: true, adapterRatedWatts: 65,
+                isCharging: isCharging, isFullyCharged: false,
+                gaugeUpdateTime: Date(timeIntervalSince1970: gauge),
+                learnedGaugeInterval: 60,
+                currentPercent: 90,
+                fullChargeCapacity: maxCapacity,
+                avgTimeToFullMinutes: 30,
+                rawCurrentCapacity: capacity, rawMaxCapacity: maxCapacity,
+                batteryCurrentMilliamps: current,
+                batteryVoltageVolts: Double(voltage) / 1000,
+                systemPowerInWatts: direct,
+                systemVoltageInVolts: inputVoltage,
+                systemCurrentInAmps: inputCurrent,
+                systemPowerInAccumulatorCount: frameID,
+                systemPowerWatts: load,
+                systemLoadWatts: load,
+                portControllers: ports(attach: attach, detach: detach),
+                transitionEstimateReady: true,
+                polledAt: base.addingTimeInterval(offset)
+            )
+        }
+
+        var boundaryResolver = PowerAssessmentResolver()
+        var beforeChurn: PowerAssessment?
+        for offset in stride(from: 0.0, through: 30.0, by: 10.0) {
+            beforeChurn = boundaryResolver.resolve(input(
+                offset: offset, gauge: 1_786_558_667,
+                current: 2267, voltage: 12_647, isCharging: true,
+                direct: 55.444, inputVoltage: 19.168, inputCurrent: 2.892,
+                frameID: 41_656, load: 24.401453018188477,
+                attach: 97, detach: 96
+            ))
+        }
+        for offset in stride(from: 40.0, through: 60.0, by: 10.0) {
+            beforeChurn = boundaryResolver.resolve(input(
+                offset: offset, gauge: 1_786_558_727,
+                current: 2487, voltage: 12_703, isCharging: true,
+                direct: 52.713, inputVoltage: 19.223, inputCurrent: 2.742,
+                frameID: 41_715, load: 21.50475311279297,
+                attach: 97, detach: 96
+            ))
+        }
+        expect(beforeChurn?.connection.target == .connected
+               && beforeChurn?.measurementProgress.stage == .stabilizing
+               && beforeChurn?.measurementProgress.validDirectionFrames == 1
+               && beforeChurn?.supply.state == .stable,
+               "插入前旧Gauge不进新epoch；本epoch只有一个正向新帧时保持1/2")
+
+        let oldEpoch = beforeChurn?.epochID
+        let churn = boundaryResolver.resolve(input(
+            offset: 70, gauge: 1_786_558_760,
+            current: -946, voltage: 12_283, isCharging: false,
+            direct: 0, inputVoltage: 19.173, inputCurrent: 2.873,
+            frameID: 41_747, load: 22.208019256591797,
+            attach: 98, detach: 97
+        ))
+        expect(churn.epochID != oldEpoch
+               && churn.connection.target == .unknown
+               && churn.connection.phase == .conflict
+               && churn.connection.confidence == .conflict,
+               "02:19:22 同轮拔插建立新 epoch，并把最终拓扑降为确认中30%")
+        expect(churn.adapterInput.acceptedValue == nil
+               && churn.chargingPower.acceptedValue == nil,
+               "快速拔插边界立即废止旧输入功率和充电功率")
+
+        var repeated: [PowerAssessment] = []
+        for offset in stride(from: 80.0, through: 120.0, by: 10.0) {
+            repeated.append(boundaryResolver.resolve(input(
+                offset: offset, gauge: 1_786_558_760,
+                current: -946, voltage: 12_283, isCharging: false,
+                direct: 0, inputVoltage: 19.173, inputCurrent: 2.873,
+                frameID: 41_747, load: 22.208019256591797,
+                attach: 98, detach: 97
+            )))
+        }
+        expect(repeated.allSatisfy {
+            $0.epochID == churn.epochID
+                && $0.adapterInput.acceptedValue == nil
+                && $0.measurementProgress.stage != .stable
+        }, "同一输入帧重复五次不能累计成稳定输入或完成容量窗口")
+
+        let recovered = boundaryResolver.resolve(input(
+            offset: 130, gauge: 1_786_558_818,
+            current: 2629, voltage: 12_777, isCharging: true,
+            direct: 53.848, inputVoltage: 19.194, inputCurrent: 2.805,
+            frameID: 41_805, load: 20.127727508544922,
+            attach: 98, detach: 97
+        ))
+        expect(recovered.epochID == churn.epochID
+               && recovered.connection.target == .connected
+               && recovered.supply.state == .stable
+               && recovered.adapterInput.acceptedValue == 53.848
+               && recovered.batteryFlow.confidence == .corroborated,
+               "02:20:22 新输入和新Gauge帧同步后恢复输入95%，流向先回到80%")
+    }
+
+    if let stableAssessment = outputs[20] {
+        var sharedData = BatteryData()
+        sharedData.percent = 84
+        sharedData.isOnAC = true
+        sharedData.isCharging = true
+        sharedData.currentPowerWatts = 10
+        sharedData.chargerWattage = 65
+        sharedData.powerAssessment = stableAssessment
+        let sharedSnapshot = DashboardMetricSnapshot(data: sharedData, realtimeData: [])
+        let sharedMenu = MenuBarPresentation(data: sharedData)
+        let sharedFlow = PowerFlow.resolve(sharedSnapshot)
+        let sharedChargingPower = stableAssessment.chargingPower.acceptedValue
+            ?? stableAssessment.chargingPower.observedValue
+        expect(sharedSnapshot.batteryChargingPowerWatts == sharedChargingPower
+               && sharedMenu.chargingPowerText == sharedSnapshot.chargingPowerText
+               && sharedFlow.adapterToBattery == sharedChargingPower
+               && stableAssessment.chargeSpeed.acceptedValue != nil
+               && sharedSnapshot.timeToFullMinutes == 40,
+               "总览、菜单栏、能量流和速度消费同一份 canonical PowerAssessment")
+    }
+
+    let replayCapacityPoints = replay.compactMap { sample -> RealtimeDataPoint? in
+        guard let timestamp = formatter.date(from: sample.observedAt),
+              let current = sample.rawCurrentCapacity else { return nil }
+        return RealtimeDataPoint(
+            timestamp: timestamp,
+            voltage: Double(sample.batteryVoltageMillivolts ?? 0) / 1000,
+            amperage: Double(sample.currentMilliamps ?? 0),
+            power: sample.systemLoadWatts ?? 0,
+            temperature: 30,
+            percent: 87,
+            isOnAC: sample.externalConnected ?? false,
+            rawCurrentCapacity: current,
+            rawMaxCapacity: sample.rawMaxCapacity
+        )
+    }
+    let replayDischarge = BatteryDischargeRate.history(
+        samples: replayCapacityPoints,
+        fullChargeCapacity: 4_112
+    )
+    let scaleJumpAt = formatter.date(from: replay[84].observedAt)!
+    expect(!replayDischarge.contains(where: { $0.timestamp == scaleJumpAt }),
+           "21:51:16 Current/FCC 同步重估会重置窗口，不产生放电速度尖峰")
+} else {
+    expect(false, "20分钟匿名化回放 fixture 应可从显式测试资源目录读取")
+}
+
+// MARK: - 两小时回放的分阶段验收片段
+
+print("── 两小时匿名化片段：事件帧、近2分钟窗口与来源裁决")
+
+do {
+    let base = Date(timeIntervalSince1970: 1_786_593_806)
+    func stagedInput(
+        poll: TimeInterval,
+        gauge: TimeInterval,
+        current: Int?,
+        voltage: Double = 13.0,
+        capacity: Int,
+        maxCapacity: Int,
+        external: Bool? = true,
+        rawExternal: Bool? = true,
+        directInput: Double = 26,
+        viInput: Double = 26,
+        systemPower: Double = 10,
+        systemLoad: Double = 10,
+        transitionEstimateReady: Bool = true,
+        isTransitionProbe: Bool = false
+    ) -> PowerAssessmentInput {
+        PowerAssessmentInput(
+            externalConnected: external, rawExternalConnected: rawExternal,
+            adapterDetailsPresent: external == true, adapterRatedWatts: external == true ? 65 : nil,
+            isCharging: (current ?? 0) > 0, isFullyCharged: false,
+            gaugeUpdateTime: base.addingTimeInterval(gauge), learnedGaugeInterval: 60,
+            currentPercent: 50,
+            fullChargeCapacity: maxCapacity,
+            avgTimeToFullMinutes: 40,
+            rawCurrentCapacity: capacity, rawMaxCapacity: maxCapacity,
+            batteryCurrentMilliamps: current, batteryVoltageVolts: voltage,
+            systemPowerInWatts: directInput,
+            systemVoltageInVolts: viInput > 0 ? 20 : 0,
+            systemCurrentInAmps: viInput > 0 ? viInput / 20 : 0,
+            systemPowerInAccumulatorCount: Int64(gauge.rounded()),
+            systemPowerWatts: systemPower, systemLoadWatts: systemLoad,
+            portControllers: [],
+            transitionEstimateReady: transitionEstimateReady,
+            isTransitionProbe: isTransitionProbe,
+            polledAt: base.addingTimeInterval(poll)
+        )
+    }
+
+    expect(BatteryService.powerSourceProbeFieldNames == ["ExternalConnected", "UpdateTime"]
+           && BatteryService.powerSourceProbeInterval == 1
+           && BatteryService.connectionEstimateDelay == 3
+           && BatteryService.probeInterruptionThreshold == 25
+           && BatteryService.liveRefreshInterval == 10,
+           "一秒探针只声明连接与 Gauge 时间；十秒节拍只用于缓存历史")
+    let probeClock = Date(timeIntervalSince1970: 10_000)
+    expect(!BatteryService.probeRequiresRecoveryRefresh(
+                previousReadAt: probeClock,
+                currentReadAt: probeClock.addingTimeInterval(25),
+                recoveredFromFailure: false
+           )
+           && BatteryService.probeRequiresRecoveryRefresh(
+                previousReadAt: probeClock,
+                currentReadAt: probeClock.addingTimeInterval(26),
+                recoveredFromFailure: false
+           )
+           && BatteryService.probeRequiresRecoveryRefresh(
+                previousReadAt: probeClock,
+                currentReadAt: probeClock.addingTimeInterval(1),
+                recoveredFromFailure: true
+           ),
+           "唤醒长缺口和探针读取恢复会立即触发完整刷新")
+
+    var transitionResolver = PowerAssessmentResolver()
+    _ = transitionResolver.resolve(stagedInput(
+        poll: 0, gauge: 0, current: 500, capacity: 3_800, maxCapacity: 4_100,
+        systemPower: 14, systemLoad: 14
+    ))
+    let immediateDisconnect = transitionResolver.resolve(stagedInput(
+        poll: 1, gauge: 0, current: 500, capacity: 3_800, maxCapacity: 4_100,
+        external: false, rawExternal: false, directInput: 0, viInput: 0,
+        systemPower: 14, systemLoad: 14,
+        transitionEstimateReady: false, isTransitionProbe: true
+    ))
+    expect(immediateDisconnect.connection.target == .disconnected
+           && immediateDisconnect.adapterInput.observedValue == nil
+           && immediateDisconnect.batteryPower.observedValue == nil
+           && immediateDisconnect.chargingPower.observedValue == nil,
+           "连接状态立即变更，但稳定三秒前不泄露旧功率")
+
+    let settledDisconnect = transitionResolver.resolve(stagedInput(
+        poll: 4, gauge: 0, current: 500, capacity: 3_800, maxCapacity: 4_100,
+        external: false, rawExternal: false, directInput: 0, viInput: 0,
+        systemPower: 14, systemLoad: 14,
+        transitionEstimateReady: true, isTransitionProbe: true
+    ))
+    expect(settledDisconnect.adapterInput.acceptedValue == 0
+           && settledDisconnect.adapterInput.valueQuality == .stable
+           && settledDisconnect.chargingPower.acceptedValue == 0
+           && settledDisconnect.chargingPower.valueQuality == .stable
+           && settledDisconnect.batteryPower.observedValue == -14
+           && settledDisconnect.batteryPower.acceptedValue == nil
+           && settledDisconnect.batteryPower.valueQuality == .estimated
+           && settledDisconnect.batteryPower.origin == .previousSystemLoad,
+           "断开稳定三秒后发布两个稳定 0W，并以前一整机功率估算电池供电")
+
+    let expiredDisconnect = transitionResolver.resolve(stagedInput(
+        poll: 81, gauge: 0, current: 500, capacity: 3_800, maxCapacity: 4_100,
+        external: false, rawExternal: false, directInput: 0, viInput: 0,
+        systemPower: 14, systemLoad: 14,
+        transitionEstimateReady: true, isTransitionProbe: true
+    ))
+    expect(expiredDisconnect.batteryPower.observedValue == nil
+           && expiredDisconnect.systemLoad.observedValue == nil,
+           "上一整机功率超过 Gauge 周期加 20 秒后立即失效")
+
+    var dischargeWindowResolver = PowerAssessmentResolver()
+    _ = dischargeWindowResolver.resolve(stagedInput(
+        poll: 0, gauge: 0, current: 500, capacity: 3_800, maxCapacity: 4_100,
+        systemPower: 14, systemLoad: 14
+    ))
+    _ = dischargeWindowResolver.resolve(stagedInput(
+        poll: 1, gauge: 0, current: -1_000, capacity: 3_800, maxCapacity: 4_100,
+        external: false, rawExternal: false, directInput: 0, viInput: 0,
+        systemPower: 14, systemLoad: 14,
+        transitionEstimateReady: false, isTransitionProbe: true
+    ))
+    let firstDischargeFrame = dischargeWindowResolver.resolve(stagedInput(
+        poll: 4, gauge: 4, current: -1_000, capacity: 3_799, maxCapacity: 4_100,
+        external: false, rawExternal: false, directInput: 0, viInput: 0,
+        systemPower: 14, systemLoad: 14,
+        transitionEstimateReady: true, isTransitionProbe: true
+    ))
+    let stableDischarge = dischargeWindowResolver.resolve(stagedInput(
+        poll: 5, gauge: 5, current: -1_000, capacity: 3_798, maxCapacity: 4_100,
+        external: false, rawExternal: false, directInput: 0, viInput: 0,
+        systemPower: 14, systemLoad: 14
+    ))
+    expect(firstDischargeFrame.measurementProgress.validDirectionFrames == 1
+           && firstDischargeFrame.measurementProgress.stage != .stable
+           && stableDischarge.measurementProgress.validDirectionFrames == 2
+           && stableDischarge.measurementProgress.stage == .stable
+           && stableDischarge.batteryPower.acceptedValue.map { $0 < -0.5 } == true
+           && stableDischarge.batteryPower.valueQuality == .stable,
+           "拔出稳定三秒后，第一个新Gauge帧进入计算，第二个同向新帧立即升级稳定值")
+
+    var plugOrderingResolver = PowerAssessmentResolver()
+    _ = plugOrderingResolver.resolve(stagedInput(
+        poll: 0, gauge: 0, current: -1_000, capacity: 3_800, maxCapacity: 4_100,
+        external: false, rawExternal: false, directInput: 0, viInput: 0,
+        systemPower: 12, systemLoad: 12
+    ))
+    _ = plugOrderingResolver.resolve(stagedInput(
+        poll: 10, gauge: 9, current: 1_000, capacity: 3_800, maxCapacity: 4_100,
+        external: true, rawExternal: true, directInput: 26, viInput: 26,
+        systemPower: 12, systemLoad: 12,
+        transitionEstimateReady: false, isTransitionProbe: true
+    ))
+    let gaugeBeforePlug = plugOrderingResolver.resolve(stagedInput(
+        poll: 13, gauge: 9, current: 1_000, capacity: 3_800, maxCapacity: 4_100,
+        external: true, rawExternal: true, directInput: 26, viInput: 26,
+        systemPower: 12, systemLoad: 12,
+        transitionEstimateReady: true, isTransitionProbe: true
+    ))
+    let gaugeAtPlug = plugOrderingResolver.resolve(stagedInput(
+        poll: 14, gauge: 10, current: 1_000, capacity: 3_800, maxCapacity: 4_100,
+        external: true, rawExternal: true, directInput: 26, viInput: 26,
+        systemPower: 12, systemLoad: 12,
+        transitionEstimateReady: true, isTransitionProbe: true
+    ))
+    let gaugeAfterPlug = plugOrderingResolver.resolve(stagedInput(
+        poll: 15, gauge: 11, current: 1_000, capacity: 3_801, maxCapacity: 4_100,
+        external: true, rawExternal: true, directInput: 26, viInput: 26,
+        systemPower: 12, systemLoad: 12,
+        transitionEstimateReady: true, isTransitionProbe: true
+    ))
+    expect(gaugeBeforePlug.measurementProgress.validDirectionFrames == 0
+           && gaugeAtPlug.measurementProgress.validDirectionFrames == 0
+           && gaugeAfterPlug.measurementProgress.validDirectionFrames == 1,
+           "插入时严格比较时序：Gauge早于或等于拔插边界均为旧帧，晚于边界才计1/2")
+
+    var unplugOrderingResolver = PowerAssessmentResolver()
+    _ = unplugOrderingResolver.resolve(stagedInput(
+        poll: 0, gauge: 0, current: 1_000, capacity: 3_800, maxCapacity: 4_100
+    ))
+    _ = unplugOrderingResolver.resolve(stagedInput(
+        poll: 10, gauge: 9, current: -1_000, capacity: 3_800, maxCapacity: 4_100,
+        external: false, rawExternal: false, directInput: 0, viInput: 0,
+        systemPower: 12, systemLoad: 12,
+        transitionEstimateReady: false, isTransitionProbe: true
+    ))
+    let gaugeBeforeUnplug = unplugOrderingResolver.resolve(stagedInput(
+        poll: 13, gauge: 9, current: -1_000, capacity: 3_800, maxCapacity: 4_100,
+        external: false, rawExternal: false, directInput: 0, viInput: 0,
+        systemPower: 12, systemLoad: 12,
+        transitionEstimateReady: true, isTransitionProbe: true
+    ))
+    let gaugeAfterUnplug = unplugOrderingResolver.resolve(stagedInput(
+        poll: 14, gauge: 11, current: -1_000, capacity: 3_799, maxCapacity: 4_100,
+        external: false, rawExternal: false, directInput: 0, viInput: 0,
+        systemPower: 12, systemLoad: 12,
+        transitionEstimateReady: true, isTransitionProbe: true
+    ))
+    expect(gaugeBeforeUnplug.measurementProgress.validDirectionFrames == 0
+           && gaugeAfterUnplug.measurementProgress.validDirectionFrames == 1,
+           "拔出同样按时序判帧：拔出前发布的Gauge是旧帧，拔出后发布的Gauge才计1/2")
+
+    func pluggedTransition(current: Int) -> PowerAssessment {
+        var resolver = PowerAssessmentResolver()
+        _ = resolver.resolve(stagedInput(
+            poll: 0, gauge: 0, current: -1_000, capacity: 3_800, maxCapacity: 4_100,
+            external: false, rawExternal: false, directInput: 0, viInput: 0,
+            systemPower: 12, systemLoad: 12
+        ))
+        return resolver.resolve(stagedInput(
+            poll: 4, gauge: 0, current: current, capacity: 3_800, maxCapacity: 4_100,
+            external: true, rawExternal: true, directInput: 26, viInput: 26,
+            systemPower: 12, systemLoad: 12,
+            transitionEstimateReady: true, isTransitionProbe: true
+        ))
+    }
+    let positivePlug = pluggedTransition(current: 1_000)
+    expect(positivePlug.chargingPower.observedValue == 13
+           && positivePlug.chargingPower.valueQuality == .estimated
+           && positivePlug.batteryPower.observedValue == 13
+           && positivePlug.batteryPower.origin == .batteryVoltageTimesCurrent,
+           "插入稳定三秒后正向 V×I 发布充电功率估算值")
+    let negativePlug = pluggedTransition(current: -1_000)
+    expect(negativePlug.chargingPower.observedValue == nil
+           && negativePlug.batteryPower.observedValue == -13
+           && negativePlug.batteryPower.valueQuality == .estimated,
+           "插入稳定三秒后负向 V×I 只显示电池辅助供电估算值")
+    let deadBandPlug = pluggedTransition(current: 0)
+    expect(deadBandPlug.chargingPower.observedValue == nil
+           && deadBandPlug.batteryPower.observedValue == nil,
+           "插入后位于正负 0.5W 死区时保持状态，不显示具体电池功率")
+
+    var bounceResolver = PowerAssessmentResolver()
+    _ = bounceResolver.resolve(stagedInput(
+        poll: 0, gauge: 0, current: 500, capacity: 3_800, maxCapacity: 4_100,
+        systemPower: 12, systemLoad: 12
+    ))
+    let firstTransition = bounceResolver.resolve(stagedInput(
+        poll: 4, gauge: 0, current: -500, capacity: 3_800, maxCapacity: 4_100,
+        external: false, rawExternal: false, directInput: 0, viInput: 0,
+        systemPower: 12, systemLoad: 12,
+        transitionEstimateReady: true, isTransitionProbe: true
+    ))
+    let bouncedBack = bounceResolver.resolve(stagedInput(
+        poll: 8, gauge: 0, current: 0, capacity: 3_800, maxCapacity: 4_100,
+        external: true, rawExternal: true, directInput: 0, viInput: 0,
+        systemPower: 12, systemLoad: 12,
+        transitionEstimateReady: true, isTransitionProbe: true
+    ))
+    expect(firstTransition.batteryPower.origin == .previousSystemLoad
+           && bouncedBack.systemLoad.observedValue == nil
+           && bouncedBack.batteryPower.observedValue == nil,
+           "稳定证据出现前再次拔插会立即废止上一 epoch 的整机功率估算")
+
+    var eventResolver = PowerAssessmentResolver()
+    _ = eventResolver.resolve(stagedInput(
+        poll: 0, gauge: 0, current: 1_000, capacity: 3_800, maxCapacity: 4_100,
+        transitionEstimateReady: false, isTransitionProbe: true
+    ))
+    let oneSecondEvent = eventResolver.resolve(stagedInput(
+        poll: 4, gauge: 1, current: 1_050, capacity: 3_800, maxCapacity: 4_100,
+        transitionEstimateReady: true, isTransitionProbe: true
+    ))
+    expect(oneSecondEvent.measurementProgress.validDirectionFrames == 1
+           && oneSecondEvent.measurementProgress.stage == .stabilizing
+           && oneSecondEvent.chargingPower.acceptedValue == nil,
+           "三秒拓扑门后第一个新Gauge帧进入计算，但不能形成2/2确认")
+    var noNewGauge = oneSecondEvent
+    for poll in stride(from: 11.0, through: 121.0, by: 10.0) {
+        noNewGauge = eventResolver.resolve(stagedInput(
+            poll: poll, gauge: 1, current: 1_050, capacity: 3_800, maxCapacity: 4_100
+        ))
+    }
+    expect(noNewGauge.measurementProgress.stage != .stable
+           && noNewGauge.measurementProgress.validDirectionFrames == 1
+           && noNewGauge.measurementProgress.displayProgress(at: base.addingTimeInterval(121)) == 0.5
+           && noNewGauge.chargingPower.acceptedValue == nil,
+           "没有第二个新Gauge帧时，无论经过多久都保持1/2，不能靠时钟自动完成")
+
+    var stageResolver = PowerAssessmentResolver()
+    let connected = stageResolver.resolve(stagedInput(
+        poll: 0, gauge: 0, current: -613, voltage: 12.810,
+        capacity: 3_821, maxCapacity: 4_094, directInput: 0, viInput: 0
+    ))
+    var realtimeCurrentResolver = PowerAssessmentResolver()
+    let realtimeCurrentBaseline = realtimeCurrentResolver.resolve(stagedInput(
+        poll: 0, gauge: 0, current: nil, voltage: 13.182,
+        capacity: 3_847, maxCapacity: 4_098, directInput: 0, viInput: 0
+    ))
+    let realtimeCurrentStart = realtimeCurrentResolver.resolve(stagedInput(
+        poll: 10, gauge: 0, current: 1_332, voltage: 13.182,
+        capacity: 3_847, maxCapacity: 4_098, directInput: 0, viInput: 0
+    ))
+    expect(realtimeCurrentStart.measurementProgress.stage == .currentChanging
+           && realtimeCurrentStart.measurementProgress.validDirectionFrames
+                == realtimeCurrentBaseline.measurementProgress.validDirectionFrames
+           && realtimeCurrentStart.chargeSpeed.acceptedValue == nil,
+           "GaugeUpdateTime未变化时即使电流转正也不增加证据或升级稳定值"
+            + " [stage=\(realtimeCurrentStart.measurementProgress.stage.rawValue)"
+            + ", frames=\(realtimeCurrentStart.measurementProgress.validDirectionFrames)"
+            + ", source=\(String(describing: realtimeCurrentStart.chargeSpeed.acceptedValue?.source))]")
+    for poll in stride(from: 10.0, through: 50.0, by: 10.0) {
+        _ = stageResolver.resolve(stagedInput(
+            poll: poll, gauge: 0, current: -613, voltage: 12.810,
+            capacity: 3_821, maxCapacity: 4_094, directInput: 0, viInput: 0
+        ))
+    }
+    let firstPositive = stageResolver.resolve(stagedInput(
+        poll: 60, gauge: 60, current: 1_332, voltage: 13.182,
+        capacity: 3_847, maxCapacity: 4_098, directInput: 28.055, viInput: 28.045
+    ))
+    for poll in [70.0, 80.0] {
+        _ = stageResolver.resolve(stagedInput(
+            poll: poll, gauge: 60, current: 1_332, voltage: 13.182,
+            capacity: 3_847, maxCapacity: 4_098, directInput: 28.055, viInput: 28.045
+        ))
+    }
+    let directionConfirmed = stageResolver.resolve(stagedInput(
+        poll: 90, gauge: 90, current: 1_250, voltage: 13.185,
+        capacity: 3_858, maxCapacity: 4_098, directInput: 27, viInput: 27
+    ))
+    for poll in [100.0, 110.0] {
+        _ = stageResolver.resolve(stagedInput(
+            poll: poll, gauge: 90, current: 1_250, voltage: 13.185,
+            capacity: 3_858, maxCapacity: 4_098, directInput: 27, viInput: 27
+        ))
+    }
+    let stable = stageResolver.resolve(stagedInput(
+        poll: 120, gauge: 120, current: 1_193, voltage: 13.180,
+        capacity: 3_868, maxCapacity: 4_098, directInput: 25.513, viInput: 25.5
+    ))
+    expect(connected.measurementProgress.stage == .currentChanging
+           && connected.chargeSpeed.acceptedValue == nil
+           && connected.chargingPower.observedValue == nil,
+           "缺少Gauge端点时实时负电流先判为非充电，不启动历史/适配器动画")
+    expect(firstPositive.measurementProgress.stage == .stabilizing
+           && firstPositive.batteryFlow.observedPowerWatts != nil
+           && firstPositive.chargingPower.observedValue != nil
+           && firstPositive.chargingPower.acceptedValue == nil
+           && firstPositive.chargeSpeed.acceptedValue?.source == .estimated
+           && firstPositive.chargeSpeed.acceptedValue?.estimationBasis == .batteryCurrent,
+           "第一份新鲜正向帧立即给出V×I观测功率和电流推断速度，但仍保持1/2确认")
+    var firstPositiveData = BatteryData()
+    firstPositiveData.isOnAC = true
+    firstPositiveData.isCharging = true
+    firstPositiveData.powerAssessment = firstPositive
+    let firstPositiveSnapshot = DashboardMetricSnapshot(
+        data: firstPositiveData,
+        realtimeData: []
+    )
+    expect(firstPositiveSnapshot.hasObservedChargingFlow
+           && firstPositiveSnapshot.batteryChargingCurrentMilliamps == 1_332,
+           "充电功率已有正向观测值时，同源充电电流立即显示数字而不是横线")
+    expect(firstPositiveSnapshot.batteryDischargingCurrentMilliamps == 0
+           && firstPositiveSnapshot.batteryDischargingPowerWatts == 0
+           && firstPositiveSnapshot.batteryDischargingPowerQuality == nil,
+           "正向充电观测期间放电电流和功率归零，且零值不误标为估算")
+    expect(dashboardText("p.charging_no_discharge_data") == "充电中，无放电相关数据",
+           "放电三卡在充电期间使用明确的无放电数据备注")
+    expect(directionConfirmed.measurementProgress.stage == .stable
+           && directionConfirmed.measurementProgress.validDirectionFrames == 2
+           && abs((directionConfirmed.chargingPower.acceptedValue ?? 0) - 16.48125) < 0.001,
+           "两个同向新Gauge帧立即稳定，并接受最新电压乘电流功率")
+    expect(stable.measurementProgress.stage == .stable
+           && stable.measurementProgress.verifiedCapacitySpan >= 120
+           && abs((stable.chargingPower.acceptedValue ?? 0) - 15.72374) < 0.001
+           && stable.chargeSpeed.acceptedValue?.source == .measured
+           && (stable.chargeSpeed.acceptedValue?.measuredWindowSeconds ?? 0) >= 120,
+           "两帧稳定功率持续使用最新V×I；近2分钟容量窗口只校正充电速度为实测")
+
+    var zeroResolver = PowerAssessmentResolver()
+    var zeroInput = zeroResolver.resolve(stagedInput(
+        poll: 0, gauge: 0, current: 800, capacity: 3_800, maxCapacity: 4_100,
+        directInput: 0, viInput: 0
+    ))
+    for offset in stride(from: 10.0, through: 40.0, by: 10.0) {
+        zeroInput = zeroResolver.resolve(stagedInput(
+            poll: offset, gauge: 0, current: 800, capacity: 3_800, maxCapacity: 4_100,
+            directInput: 0, viInput: 0
+        ))
+    }
+    expect(zeroInput.supply.phase != .stable && zeroInput.adapterInput.acceptedValue == nil,
+           "SystemPowerIn=0与V×I=0只表示输入遥测未更新，不能成为双源一致")
+
+    var conflictResolver = PowerAssessmentResolver()
+    let rawLeads = conflictResolver.resolve(stagedInput(
+        poll: 0, gauge: 0, current: -500, capacity: 3_800, maxCapacity: 4_100,
+        external: true, rawExternal: false
+    ))
+    expect(rawLeads.connection.phase == .conflict
+           && rawLeads.measurementProgress.stage == .conflict,
+           "12:20:36 Raw连接位提前一拍时进入冲突，不沿用旧epoch")
+
+    var recalibrationResolver = PowerAssessmentResolver()
+    _ = recalibrationResolver.resolve(stagedInput(
+        poll: 0, gauge: 0, current: 1_000, capacity: 4_000, maxCapacity: 4_100
+    ))
+    _ = recalibrationResolver.resolve(stagedInput(
+        poll: 60, gauge: 60, current: 1_000, capacity: 4_020, maxCapacity: 4_100
+    ))
+    let recalibrated = recalibrationResolver.resolve(stagedInput(
+        poll: 120, gauge: 120, current: 1_000, capacity: 4_079, maxCapacity: 4_161
+    ))
+    expect(recalibrated.measurementProgress.capacityBaselineGaugeAt == base.addingTimeInterval(120)
+           && recalibrated.chargingPower.acceptedValue == nil,
+           "+59/+61mAh容量重估重置窗口，不产生功率尖峰")
+
+    var minorFCCResolver = PowerAssessmentResolver()
+    _ = minorFCCResolver.resolve(stagedInput(
+        poll: 0, gauge: 0, current: 1_000, voltage: 12,
+        capacity: 4_000, maxCapacity: 4_100
+    ))
+    for poll in stride(from: 10.0, through: 50.0, by: 10.0) {
+        _ = minorFCCResolver.resolve(stagedInput(
+            poll: poll, gauge: 0, current: 1_000, voltage: 12,
+            capacity: 4_000, maxCapacity: 4_100
+        ))
+    }
+    _ = minorFCCResolver.resolve(stagedInput(
+        poll: 60, gauge: 60, current: 1_000, voltage: 12,
+        capacity: 4_022, maxCapacity: 4_102
+    ))
+    for poll in stride(from: 70.0, through: 110.0, by: 10.0) {
+        _ = minorFCCResolver.resolve(stagedInput(
+            poll: poll, gauge: 60, current: 1_000, voltage: 12,
+            capacity: 4_022, maxCapacity: 4_102
+        ))
+    }
+    let minorFCC = minorFCCResolver.resolve(stagedInput(
+        poll: 120, gauge: 120, current: 1_000, voltage: 12,
+        capacity: 4_044, maxCapacity: 4_104
+    ))
+    expect(abs((minorFCC.chargingPower.acceptedValue ?? 0) - 12) < 0.001
+           && minorFCC.chargeSpeed.acceptedValue?.source == .measured,
+           "稳定功率保持最新V×I；轻微FCC变化只修正近2分钟充电速度")
+
+    var closureResolver = PowerAssessmentResolver()
+    _ = closureResolver.resolve(stagedInput(
+        poll: 0, gauge: 0, current: 840, voltage: 12,
+        capacity: 4_000, maxCapacity: 4_100,
+        directInput: 30, viInput: 30, systemPower: 20, systemLoad: 30
+    ))
+    for poll in stride(from: 10.0, through: 50.0, by: 10.0) {
+        _ = closureResolver.resolve(stagedInput(
+            poll: poll, gauge: 0, current: 840, voltage: 12,
+            capacity: 4_000, maxCapacity: 4_100,
+            directInput: 30, viInput: 30, systemPower: 20, systemLoad: 30
+        ))
+    }
+    _ = closureResolver.resolve(stagedInput(
+        poll: 60, gauge: 60, current: 840, voltage: 12,
+        capacity: 4_014, maxCapacity: 4_100,
+        directInput: 30, viInput: 30, systemPower: 20, systemLoad: 30
+    ))
+    for poll in stride(from: 70.0, through: 110.0, by: 10.0) {
+        _ = closureResolver.resolve(stagedInput(
+            poll: poll, gauge: 60, current: 840, voltage: 12,
+            capacity: 4_014, maxCapacity: 4_100,
+            directInput: 30, viInput: 30, systemPower: 20, systemLoad: 30
+        ))
+    }
+    let closedSource = closureResolver.resolve(stagedInput(
+        poll: 120, gauge: 120, current: 840, voltage: 12,
+        capacity: 4_028, maxCapacity: 4_100,
+        directInput: 30, viInput: 30, systemPower: 20, systemLoad: 30
+    ))
+    expect(closedSource.systemLoad.origin == .batteryDataSystemPower
+           && closedSource.systemLoad.acceptedValue == 20,
+           "SystemPower与SystemLoad冲突时选择满足输入减电池功率闭合的来源")
+}
 
 print("\n" + (failures == 0 ? "✅ 全部通过" : "❌ \(failures) 项失败"))
 exit(failures == 0 ? 0 : 1)

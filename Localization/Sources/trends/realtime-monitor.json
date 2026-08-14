@@ -285,6 +285,15 @@
       "it": "È la potenza che entra davvero nella batteria: tensione della batteria × corrente di carica positiva. Se la batteria non si carica, è 0 W anche con il Mac alimentato.",
       "pt": "É a potência que realmente entra na bateria: tensão da bateria × corrente de carregamento positiva. Se a bateria não estiver carregando, mostra 0 W mesmo com o Mac conectado à tomada."
     },
+    "p.help_summary_discharging_power": {
+      "en": "Power flowing out of the battery: battery voltage × discharge-current magnitude. It is 0 W while charging or resting.", "zh-Hans": "这是实际从电池流出的功率：电池电压 × 放电电流绝对值。充电或静止时显示 0 W。", "zh-Hant": "這是實際從電池流出的功率：電池電壓 × 放電電流絕對值。充電或靜止時顯示 0 W。", "ja": "バッテリーから流れ出る電力です：バッテリー電圧 × 放電電流の大きさ。充電中または停止中は0 Wです。", "ko": "배터리에서 나가는 전력입니다: 배터리 전압 × 방전 전류 크기. 충전 중이거나 대기 중이면 0 W입니다.", "de": "Leistung aus dem Akku: Akkuspannung × Betrag des Entladestroms. Beim Laden oder Ruhen sind es 0 W.", "es": "Potencia que sale de la batería: voltaje × magnitud de corriente de descarga. Es 0 W durante carga o reposo.", "fr": "Puissance sortant de la batterie : tension × intensité du courant de décharge. Elle vaut 0 W pendant la charge ou au repos.", "it": "Potenza in uscita dalla batteria: tensione × intensità della corrente di scarica. È 0 W durante carica o riposo.", "pt": "Potência que sai da bateria: tensão × magnitude da corrente de descarga. É 0 W durante carregamento ou repouso."
+    },
+    "p.help_summary_charging_current": {
+      "en": "Positive current entering the battery. It is 0 mA during discharge or rest.", "zh-Hans": "流入电池的正向电流；放电或静止时显示 0 mA。", "zh-Hant": "流入電池的正向電流；放電或靜止時顯示 0 mA。", "ja": "バッテリーへ流れ込む正方向電流です。放電中または停止中は0 mAです。", "ko": "배터리로 들어가는 양의 전류입니다. 방전 또는 대기 중에는 0 mA입니다.", "de": "Positiver Strom in den Akku. Beim Entladen oder Ruhen sind es 0 mA.", "es": "Corriente positiva que entra en la batería. Es 0 mA durante descarga o reposo.", "fr": "Courant positif entrant dans la batterie. Il vaut 0 mA pendant la décharge ou au repos.", "it": "Corrente positiva in ingresso nella batteria. È 0 mA durante scarica o riposo.", "pt": "Corrente positiva que entra na bateria. É 0 mA durante descarga ou repouso."
+    },
+    "p.help_summary_discharging_current": {
+      "en": "Magnitude of negative current leaving the battery. It is 0 mA during charge or rest.", "zh-Hans": "从电池流出的负向电流绝对值；充电或静止时显示 0 mA。", "zh-Hant": "從電池流出的負向電流絕對值；充電或靜止時顯示 0 mA。", "ja": "バッテリーから流れ出る負方向電流の大きさです。充電中または停止中は0 mAです。", "ko": "배터리에서 나가는 음의 전류 크기입니다. 충전 또는 대기 중에는 0 mA입니다.", "de": "Betrag des negativen Stroms aus dem Akku. Beim Laden oder Ruhen sind es 0 mA.", "es": "Magnitud de la corriente negativa que sale de la batería. Es 0 mA durante carga o reposo.", "fr": "Intensité du courant négatif sortant de la batterie. Elle vaut 0 mA pendant la charge ou au repos.", "it": "Intensità della corrente negativa in uscita dalla batteria. È 0 mA durante carica o riposo.", "pt": "Magnitude da corrente negativa que sai da bateria. É 0 mA durante carregamento ou repouso."
+    },
     "p.help_summary_cycle_count": {
       "en": "One cycle is a cumulative 100%% of design charge used and may be assembled from several partial discharges. It is an odometer, not battery health by itself.",
       "zh-Hans": "一次循环等于累计用掉 100%% 的设计电量，可以由多次浅充浅放累加。它像里程表，不能单独代表电池健康。",
@@ -393,6 +402,9 @@
       "it": "Ogni punto è la tensione della batteria per la corrente positiva in quel momento. La scarica viene registrata come 0, così una ricarica che si ferma scende fino al fondo invece di interrompere la linea.",
       "pt": "Cada ponto é a tensão da bateria vezes a corrente positiva naquele instante. A descarga é registada como 0, por isso uma carga que para desce até ao fundo em vez de cortar a linha."
     },
+    "p.trend_note_discharge_power": {
+      "en": "Each point is pack voltage times discharge-current magnitude. Charging is recorded as 0 so the two directional power metrics never overlap.", "zh-Hans": "每个点是电池组电压 × 放电电流绝对值。充电时记为 0，因此充、放电功率不会同时有数。", "zh-Hant": "每個點是電池組電壓 × 放電電流絕對值。充電時記為 0，因此充、放電功率不會同時有數。", "ja": "各点はパック電圧 × 放電電流の大きさです。充電中は0として記録し、充電電力と放電電力が重ならないようにします。", "ko": "각 점은 팩 전압 × 방전 전류 크기입니다. 충전 중에는 0으로 기록하여 충전 전력과 방전 전력이 겹치지 않습니다.", "de": "Jeder Punkt ist Akkuspannung × Betrag des Entladestroms. Laden wird als 0 erfasst, damit sich beide Richtungsleistungen nie überlappen.", "es": "Cada punto es voltaje × magnitud de descarga. La carga se registra como 0 para que ambas potencias no se solapen.", "fr": "Chaque point est tension × intensité de décharge. La charge vaut 0 afin que les deux puissances directionnelles ne se chevauchent jamais.", "it": "Ogni punto è tensione × intensità di scarica. La carica vale 0, così le due potenze direzionali non si sovrappongono.", "pt": "Cada ponto é tensão × magnitude de descarga. O carregamento é 0 para que as duas potências direcionais não se sobreponham."
+    },
     "p.trend_note_adapter_output": {
       "en": "Nothing is drawn for stretches on battery — no adapter output is not the same thing as 0 W. Hover the line to read that minute's value.",
       "zh-Hans": "拔掉电源的时间段不画线——那时适配器没有输出，画一条 0 和画一段空白意思不同。鼠标移到线上可看该分钟读数。",
@@ -428,6 +440,18 @@
       "fr": "interpolé",
       "it": "interpolato",
       "pt": "interpolado"
+    },
+    "p.trend_estimated_marker_note": {
+      "en": "E means estimated.",
+      "zh-Hans": "E 表示预估值。",
+      "zh-Hant": "E 表示預估值。",
+      "ja": "E は推定値を示します。",
+      "ko": "E는 추정값을 뜻합니다.",
+      "de": "E kennzeichnet einen Schätzwert.",
+      "es": "E indica un valor estimado.",
+      "fr": "E indique une valeur estimée.",
+      "it": "E indica un valore stimato.",
+      "pt": "E indica um valor estimado."
     }
   }
 }

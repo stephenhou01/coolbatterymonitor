@@ -1,7 +1,7 @@
 import SwiftUI
 import AppKit
 
-/// Off-screen visual QA harness for the nine overview metric help buttons and
+/// Off-screen visual QA harness for the sixteen overview metric help buttons and
 /// the shared lowest-level field drawer.
 @main
 struct OverviewMetricSnapshotHarness {
@@ -29,6 +29,7 @@ struct OverviewMetricSnapshotHarness {
 
         let appearance = AppearanceSettings(defaults: defaults)
         appearance.select(mode)
+        let overviewSettings = DashboardOverviewSettings(defaults: defaults)
 
         let batteryService = BatteryService()
         // Load the persisted system-runtime samples as the real dashboard does,
@@ -97,9 +98,10 @@ struct OverviewMetricSnapshotHarness {
         adapterData.hardwareDetail.adapterDescription = "pd charger"
         adapterData.hardwareDetail.systemPowerIn = 16_200
         adapterData.hardwareDetail.packVoltage = 12_466
+        adapterData.hardwareDetail.voltageRaw = 12_467
         adapterData.hardwareDetail.appleRawBatteryVoltage = 12_466
-        adapterData.hardwareDetail.instantAmperage = 0
-        adapterData.hardwareDetail.smoothedAmperage = 0
+        adapterData.hardwareDetail.instantAmperage = 1_130
+        adapterData.hardwareDetail.smoothedAmperage = 1_100
         adapterData.hardwareDetail.systemVoltageIn = 20_000
         adapterData.hardwareDetail.systemCurrentIn = 3_250
         adapterData.hardwareDetail.presentRawFields.formUnion([
@@ -107,6 +109,7 @@ struct OverviewMetricSnapshotHarness {
             "PowerTelemetryData.VoltageIn",
             "PowerTelemetryData.CurrentIn",
             "PowerTelemetryData.AdapterEfficiencyLoss",
+            "Voltage",
             "AppleRawBatteryVoltage",
             "InstantAmperage",
             "Amperage",
@@ -128,7 +131,13 @@ struct OverviewMetricSnapshotHarness {
                 percent: 70,
                 inputPower: inputPower,
                 adapterVoltage: 20.0,
-                adapterCurrent: 3.25
+                adapterCurrent: 3.25,
+                isOnAC: true,
+                powerEpochID: 7,
+                appleRawBatteryVoltage: 12.39 + Double(offset) * 0.002,
+                instantAmperage: 1_050 + Double(offset * 10),
+                systemVoltageIn: 20.0,
+                systemCurrentIn: 3.25
             )
         }
         let adapterSnapshot = DashboardMetricSnapshot(data: adapterData, realtimeData: adapterPoints)
@@ -144,15 +153,32 @@ struct OverviewMetricSnapshotHarness {
             DashboardHelp.temperature(snapshot),
             DashboardHelp.cycleCount(snapshot),
             DashboardHelp.health(snapshot),
+            DashboardHelp.batteryVoltage(adapterSnapshot),
+            DashboardHelp.rawBatteryVoltage(adapterSnapshot),
+            DashboardHelp.inputVoltage(adapterSnapshot),
+            DashboardHelp.smoothedBatteryCurrent(adapterSnapshot),
+            DashboardHelp.instantBatteryCurrent(adapterSnapshot),
+            DashboardHelp.inputCurrent(adapterSnapshot),
             DashboardHelp.runtime(runtimeSnapshot),
         ]
-        guard helps.count == 10, helps.allSatisfy({ !$0.rawFields.isEmpty }) else {
+        guard helps.count == 16, helps.allSatisfy({ !$0.rawFields.isEmpty }) else {
             throw SnapshotError.missingHelpContent
         }
 
-        let page = DashboardOverviewPage(selectedHelp: .constant(nil))
+        let isChargingMomentumFixture = environment["SNAPSHOT_CHARGING_MOMENTUM"] == "1"
+        if isChargingMomentumFixture {
+            batteryService.stopMonitoring()
+            batteryService.batteryData = chargingMomentumFixture()
+            batteryService.realtimeData = []
+        }
+
+        let page = DashboardOverviewPage(
+            selectedHelp: .constant(nil),
+            lastAutoPlayedChargingEpoch: .constant(nil)
+        )
             .environmentObject(batteryService)
             .environment(appearance)
+            .environment(overviewSettings)
             .environment(\.colorScheme, mode == .light ? .light : .dark)
             .frame(width: viewportWidth, height: viewportHeight)
 
@@ -176,7 +202,7 @@ struct OverviewMetricSnapshotHarness {
         )
         window.contentView = hostingView
         window.orderFrontRegardless()
-        RunLoop.main.run(until: Date().addingTimeInterval(0.1))
+        RunLoop.main.run(until: Date().addingTimeInterval(isChargingMomentumFixture ? 1.75 : 0.1))
         hostingView.layoutSubtreeIfNeeded()
 
         guard let bitmap = hostingView.bitmapImageRepForCachingDisplay(in: hostingView.bounds) else {
@@ -194,5 +220,80 @@ struct OverviewMetricSnapshotHarness {
     private enum SnapshotError: Error {
         case missingHelpContent
         case renderFailed
+    }
+
+    private static func chargingMomentumFixture() -> BatteryData {
+        let now = Date()
+        let estimate = ChargeSpeedEstimate(
+            percentPerMinute: 0.8,
+            headroomPercent: 13,
+            timeToFullMinutes: 16,
+            source: .estimated,
+            estimationBasis: .historicalProfile,
+            evidenceAt: now.addingTimeInterval(-3_600)
+        )
+        let progress = PowerMeasurementProgress(
+            stage: .currentChanging,
+            connectionStartedAt: now,
+            capacityBaselineGaugeAt: nil,
+            validDirectionFrames: 0,
+            verifiedCapacitySpan: 0,
+            targetCapacitySpan: ChargeSpeedEstimate.measurementWindowSeconds,
+            expectedCompletionAt: now.addingTimeInterval(120),
+            isGaugeFresh: false
+        )
+        let assessment = PowerAssessment(
+            epochID: 87,
+            observedAt: now,
+            connection: .init(target: .connected, phase: .stable, confidence: .confirmed,
+                              observedAt: now, earliestReadyAt: nil, blockers: []),
+            batteryFlow: .init(state: .confirming, phase: .observing,
+                               confidence: .observed, observedCurrentMilliamps: nil,
+                               observedPowerWatts: nil, observedAt: nil,
+                               earliestReadyAt: now.addingTimeInterval(60),
+                               receivedFrames: 0, requiredFrames: 2,
+                               blockers: [.waitingForGaugeFrame]),
+            supply: .init(state: .stable, phase: .stable, confidence: .confirmed,
+                          observedAt: now, earliestReadyAt: nil, blockers: []),
+            measurementProgress: progress,
+            adapterInput: .init(observedValue: 42, acceptedValue: 42, phase: .stable,
+                                confidence: .confirmed, origin: .systemPowerIn,
+                                observedAt: now, earliestReadyAt: nil,
+                                receivedFrames: 2, requiredFrames: 2, blockers: []),
+            batteryPower: .unavailable(),
+            chargingPower: .unavailable(),
+            chargeSpeed: .init(observedValue: estimate, acceptedValue: estimate,
+                               phase: .estimated, confidence: .estimated,
+                               origin: .conservationDerived,
+                               observedAt: estimate.evidenceAt,
+                               earliestReadyAt: now.addingTimeInterval(120),
+                               receivedFrames: 0, requiredFrames: 1,
+                               blockers: [.waitingForGaugeFrame]),
+            timeToFull: .init(observedValue: 16, acceptedValue: nil,
+                              phase: .observing, confidence: .observed,
+                              origin: .batteryGauge, observedAt: now,
+                              earliestReadyAt: now.addingTimeInterval(120),
+                              receivedFrames: 0, requiredFrames: 1,
+                              blockers: [.waitingForGaugeFrame]),
+            systemLoad: .init(observedValue: 18, acceptedValue: 18,
+                              phase: .stable, confidence: .confirmed,
+                              origin: .batteryDataSystemPower, observedAt: now,
+                              earliestReadyAt: nil, receivedFrames: 2,
+                              requiredFrames: 2, blockers: [])
+        )
+
+        var data = BatteryData()
+        data.percent = 87
+        data.isOnAC = true
+        data.isCharging = true
+        data.chargerWattage = 65
+        data.modelIdentifier = "Mac16,12"
+        data.lastUpdated = now
+        data.powerAssessment = assessment
+        data.hardwareDetail.appleRawCurrentCapacity = 3_900
+        data.hardwareDetail.appleRawMaxCapacity = 4_100
+        data.hardwareDetail.adapterWatts = 65
+        data.hardwareDetail.systemPowerWatts = 18
+        return data
     }
 }

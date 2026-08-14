@@ -17,6 +17,9 @@ struct ContentView: View {
     @State private var navigation = DashboardNavigation.shared
     @State private var selectedMetricHelp: MetricHelpContent?
     @State private var appeared = false
+    /// Session-only playback memory. It survives page navigation but is never
+    /// persisted into the user's charging data.
+    @State private var lastAutoPlayedChargingEpoch: UInt64?
 
     var body: some View {
         ZStack(alignment: .trailing) {
@@ -68,7 +71,10 @@ struct ContentView: View {
     private var dashboardContent: some View {
         switch navigation.destination {
         case .overview:
-            DashboardOverviewPage(selectedHelp: $selectedMetricHelp)
+            DashboardOverviewPage(
+                selectedHelp: $selectedMetricHelp,
+                lastAutoPlayedChargingEpoch: $lastAutoPlayedChargingEpoch
+            )
         case .technical:
             DashboardTechnicalPage(selectedHelp: $selectedMetricHelp)
         case .trends:

@@ -33,6 +33,22 @@ struct DashboardMetricSnapshot {
         return max(0, data.currentPowerWatts)
     }
 
+    /// Exact whole-computer power is optional when the two live sources conflict.
+    /// Legacy calculations keep `currentPowerWatts`; user-facing live power and
+    /// flows use this qualified value and show unavailable instead of choosing a
+    /// source silently.
+    var qualifiedCurrentPowerWatts: Double? {
+        if let assessment = data.powerAssessment {
+            return assessment.systemLoad.acceptedValue ?? assessment.systemLoad.observedValue
+        }
+        let watts = currentPowerWatts
+        return watts > 0.1 ? watts : nil
+    }
+
+    var currentPowerQuality: PowerValueQuality? {
+        data.powerAssessment?.systemLoad.valueQuality
+    }
+
     /// Real-time power crossing from the external adapter into the whole Mac.
     /// This is not battery charging power: part (or all) of it can be consumed
     /// directly by the running computer.
@@ -46,11 +62,18 @@ struct DashboardMetricSnapshot {
     /// listed as a raw field in the help panel, where a 0 reads as a 0 rather
     /// than as the machine's actual input.
     var adapterOutputPowerWatts: Double? {
+        if let assessment = data.powerAssessment {
+            return assessment.adapterInput.acceptedValue ?? assessment.adapterInput.observedValue
+        }
         guard data.isOnAC else { return nil }
         let flow = PowerFlow.resolve(self)
         let watts = (flow.adapterToMac ?? 0) + (flow.adapterToBattery ?? 0)
         guard watts.isFinite, watts > 0 else { return nil }
         return watts
+    }
+
+    var adapterInputQuality: PowerValueQuality? {
+        data.powerAssessment?.adapterInput.valueQuality
     }
 
     /// A resting pack drifts by a few tens of milliamps. Below half a watt the
@@ -74,6 +97,10 @@ struct DashboardMetricSnapshot {
     /// current has tapered into the noise floor, and then the flag is the only
     /// honest answer left.
     var isEffectivelyCharging: Bool {
+        if let assessment = data.powerAssessment {
+            return assessment.batteryFlow.phase == .stable
+                && assessment.batteryFlow.state == .charging
+        }
         guard data.isOnAC else { return false }
         let watts = batteryPowerWatts ?? 0
         if watts >= Self.chargeDirectionDeadBandWatts { return true }
@@ -94,8 +121,44 @@ struct DashboardMetricSnapshot {
     /// the guard above already establishes we are on AC, which is the only
     /// condition that guard tests.
     var batteryChargingCurrentMilliamps: Int? {
+        if let assessment = data.powerAssessment {
+            // The charging-power card intentionally publishes a qualified
+            // observed V×I value before the second direction frame. The current
+            // card must consume that same evidence instead of staying blank
+            // beside a visible charging-power estimate.
+            guard let chargingWatts = assessment.chargingPower.acceptedValue
+                    ?? assessment.chargingPower.observedValue else { return nil }
+            guard chargingWatts > Self.chargeDirectionDeadBandWatts else { return 0 }
+            return assessment.batteryFlow.observedCurrentMilliamps.map { max(0, $0) }
+        }
         guard isEffectivelyCharging else { return 0 }
         return batteryCurrentMilliamps.map { max(0, $0) }
+    }
+
+    /// True when the canonical assessment already exposes positive power going
+    /// into the pack, whether it is the first qualified observation or the final
+    /// stable result. This drives directional zeroes and card copy only; it does
+    /// not upgrade the assessment's confidence or Gauge-frame count.
+    var hasObservedChargingFlow: Bool {
+        if let assessment = data.powerAssessment {
+            return (assessment.chargingPower.acceptedValue
+                    ?? assessment.chargingPower.observedValue
+                    ?? 0) > Self.chargeDirectionDeadBandWatts
+        }
+        return isEffectivelyCharging
+    }
+
+    /// Positive magnitude of battery current only while the pack is supplying
+    /// energy. Charging and holding deliberately read 0 so the charge and
+    /// discharge cards are mutually exclusive views of the same signed sample.
+    var batteryDischargingCurrentMilliamps: Int? {
+        if let assessment = data.powerAssessment {
+            if hasObservedChargingFlow { return 0 }
+            guard assessment.batteryFlow.phase == .stable else { return nil }
+            guard assessment.batteryFlow.state == .discharging else { return 0 }
+            return assessment.batteryFlow.observedCurrentMilliamps.map { max(0, -$0) }
+        }
+        return batteryCurrentMilliamps.map { max(0, -$0) }
     }
 
     /// Battery current with its sign intact: negative while discharging, positive
@@ -106,6 +169,10 @@ struct DashboardMetricSnapshot {
     /// optimised charging held at 80%). nil when no current field was returned;
     /// never 0 as a stand-in for a missing reading.
     var batteryCurrentMilliamps: Int? {
+        if let assessment = data.powerAssessment {
+            guard assessment.batteryFlow.phase == .stable else { return nil }
+            return assessment.batteryFlow.observedCurrentMilliamps
+        }
         guard let raw = rawBatteryCurrentMilliamps else { return nil }
         // Nothing can push charge into the pack with the cable out. A positive
         // reading here is the last pre-unplug sample: `ExternalConnected` is
@@ -128,6 +195,68 @@ struct DashboardMetricSnapshot {
         return data.amperage
     }
 
+    // MARK: - Overview raw electrical cards
+
+    /// Direct `Voltage` reading. Presence is checked separately because zero is
+    /// a parser fallback, not a plausible pack voltage.
+    var batteryVoltageMillivolts: Int? {
+        guard detail.presentRawFields.contains("Voltage"),
+              let value = detail.voltageRaw,
+              value > 0 else { return nil }
+        return value
+    }
+
+    var rawBatteryVoltageMillivolts: Int? {
+        guard detail.presentRawFields.contains("AppleRawBatteryVoltage"),
+              let value = detail.appleRawBatteryVoltage,
+              value > 0 else { return nil }
+        return value
+    }
+
+    /// The signed smoothed and instantaneous readings remain raw observations.
+    /// Unlike the product charging verdict, zero is a real, displayable value.
+    var smoothedBatteryCurrentMilliamps: Int? {
+        guard detail.presentRawFields.contains("Amperage") else { return nil }
+        return detail.smoothedAmperage
+    }
+
+    var instantBatteryCurrentMilliamps: Int? {
+        guard detail.presentRawFields.contains("InstantAmperage") else { return nil }
+        return detail.instantAmperage
+    }
+
+    var inputVoltageFieldName: String {
+        if detail.presentRawFields.contains("PowerTelemetryData.VoltageIn") {
+            return "PowerTelemetryData.VoltageIn"
+        }
+        if detail.presentRawFields.contains("PowerTelemetryData.SystemVoltageIn") {
+            return "PowerTelemetryData.SystemVoltageIn"
+        }
+        return "PowerTelemetryData.VoltageIn"
+    }
+
+    var inputCurrentFieldName: String {
+        if detail.presentRawFields.contains("PowerTelemetryData.CurrentIn") {
+            return "PowerTelemetryData.CurrentIn"
+        }
+        if detail.presentRawFields.contains("PowerTelemetryData.SystemCurrentIn") {
+            return "PowerTelemetryData.SystemCurrentIn"
+        }
+        return "PowerTelemetryData.CurrentIn"
+    }
+
+    var inputVoltageMillivolts: Int? {
+        guard data.isOnAC,
+              detail.presentRawFields.contains(inputVoltageFieldName) else { return nil }
+        return detail.systemVoltageIn
+    }
+
+    var inputCurrentMilliamps: Int? {
+        guard data.isOnAC,
+              detail.presentRawFields.contains(inputCurrentFieldName) else { return nil }
+        return detail.systemCurrentIn
+    }
+
     /// Signed battery-side power, positive while charging. The one number the
     /// flow diagram and the power state both hang off, so that neither can
     /// contradict the current row — they are all the same measurement.
@@ -136,9 +265,34 @@ struct DashboardMetricSnapshot {
     /// which was measured reporting −3.38 W against a coulomb-counter reading of
     /// −10.16 W at the same gauge tick. See `PowerFlow` for the sample log.
     var batteryPowerWatts: Double? {
+        if let assessment = data.powerAssessment {
+            return assessment.batteryPower.acceptedValue ?? assessment.batteryPower.observedValue
+        }
         guard let milliamps = batteryCurrentMilliamps else { return nil }
         let watts = Double(milliamps) / 1000 * voltageVolts
         return watts.isFinite ? watts : nil
+    }
+
+    var batteryPowerQuality: PowerValueQuality? {
+        data.powerAssessment?.batteryPower.valueQuality
+    }
+
+    /// Positive discharge-power magnitude. It uses the same voltage and signed
+    /// current as `batteryPowerWatts`; charging and holding therefore become
+    /// exactly 0 W rather than a second competing power formula.
+    var batteryDischargingPowerWatts: Double? {
+        if let assessment = data.powerAssessment {
+            if hasObservedChargingFlow { return 0 }
+            guard assessment.batteryFlow.phase == .stable else { return nil }
+            guard assessment.batteryFlow.state == .discharging else { return 0 }
+        }
+        return batteryPowerWatts.map { max(0, -$0) }
+    }
+
+    /// A directional zero during observed charging is exact, not an estimated
+    /// discharge value, so it must not inherit the battery-power `E` marker.
+    var batteryDischargingPowerQuality: PowerValueQuality? {
+        hasObservedChargingFlow ? nil : batteryPowerQuality
     }
 
     /// Minutes until full, but only when charging and only when the value is a
@@ -146,6 +300,9 @@ struct DashboardMetricSnapshot {
     /// parser, so the 65535 sentinel and absurd five-figure values both arrive
     /// here and must be rejected rather than displayed.
     var timeToFullMinutes: Int? {
+        if let assessment = data.powerAssessment {
+            return assessment.timeToFull.acceptedValue
+        }
         guard isEffectivelyCharging, let minutes = detail.avgTimeToFull,
               RuntimeSample.isValid(minutes: minutes) else { return nil }
         return minutes
@@ -155,6 +312,10 @@ struct DashboardMetricSnapshot {
     /// Nothing is flowing into the pack when it is not charging, regardless of
     /// the adapter's whole-Mac input power.
     var batteryChargingPowerWatts: Double? {
+        if let assessment = data.powerAssessment {
+            return assessment.chargingPower.acceptedValue
+                ?? assessment.chargingPower.observedValue
+        }
         // Looks redundant against the same guard inside
         // `batteryChargingCurrentMilliamps`, but it carries an invariant the
         // inner one cannot: before the first poll lands both `data.voltage` and
@@ -173,14 +334,54 @@ struct DashboardMetricSnapshot {
     /// zero case, which is precisely the case a user checks against the card.
     var chargingPowerText: String {
         guard let watts = batteryChargingPowerWatts else { return "—" }
-        return watts < PowerFlow.minimumMeaningfulWatts ? "0 W" : LNum("%.1f W", watts)
+        return Self.qualifiedPowerText(
+            watts: watts,
+            quality: data.powerAssessment?.chargingPower.valueQuality
+        )
+    }
+
+    var isChargingPowerEstimated: Bool {
+        guard let assessment = data.powerAssessment else { return false }
+        return assessment.chargingPower.acceptedValue == nil
+            && assessment.chargingPower.observedValue != nil
     }
 
     /// Same value with the space closed up, for the menu-bar title where every
     /// point of width pushes the other status items along.
     var chargingPowerCompactText: String? {
         guard let watts = batteryChargingPowerWatts else { return nil }
-        return watts < PowerFlow.minimumMeaningfulWatts ? "0W" : LNum("%.1fW", watts)
+        let normalized = watts < PowerFlow.minimumMeaningfulWatts ? 0 : watts
+        if normalized == 0 { return "0W" }
+        return data.powerAssessment?.chargingPower.valueQuality == .estimated
+            ? LNum("≈%.1fW", normalized)
+            : LNum("%.1fW", normalized)
+    }
+
+    static func qualifiedPowerText(
+        watts: Double,
+        quality: PowerValueQuality?
+    ) -> String {
+        let normalized = abs(watts) < PowerFlow.minimumMeaningfulWatts ? 0 : watts
+        switch quality {
+        case .estimated:
+            return LNum(dashboardText("shell.observed_watts"), normalized)
+        case .stable:
+            return LNum(dashboardText("shell.stable_watts"), normalized)
+        case nil:
+            return LNum("%.1f W", normalized)
+        }
+    }
+
+    var observedAdapterInputPowerWatts: Double? {
+        data.powerAssessment?.adapterInput.observedValue ?? adapterOutputPowerWatts
+    }
+
+    var observedBatteryPowerWatts: Double? {
+        data.powerAssessment?.batteryPower.observedValue ?? batteryPowerWatts
+    }
+
+    var observedBatteryCurrentMilliamps: Int? {
+        data.powerAssessment?.batteryFlow.observedCurrentMilliamps ?? batteryCurrentMilliamps
     }
 
     var usualPowerWatts: Double {

@@ -206,10 +206,19 @@ private struct SystemFieldCatalogPayload: Codable {
 
 enum SystemFieldCatalog {
     static let fields: [SystemFieldMetadata] = {
-        let candidates = [
+        var candidates: [URL?] = []
+#if BATTERYMONITOR_TESTKIT
+        if let root = ProcessInfo.processInfo.environment["BATTERYMONITOR_TEST_RESOURCE_ROOT"] {
+            candidates.append(
+                URL(fileURLWithPath: root, isDirectory: true)
+                    .appendingPathComponent("SystemFieldCatalog.json")
+            )
+        }
+#endif
+        candidates.append(contentsOf: [
             Bundle.main.url(forResource: "SystemFieldCatalog", withExtension: "json"),
             Bundle.main.url(forResource: "SystemFieldCatalog", withExtension: "json", subdirectory: "Resources"),
-        ]
+        ])
         guard let url = candidates.compactMap({ $0 }).first,
               let data = try? Data(contentsOf: url),
               let payload = try? JSONDecoder().decode(SystemFieldCatalogPayload.self, from: data),

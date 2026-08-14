@@ -51,6 +51,9 @@ struct BatteryData: Equatable {
     /// current evidence. nil keeps hand-built fixtures source-compatible; the
     /// live service sets it after its first complete registry read.
     var powerConnectionResolution: PowerConnectionResolution? = nil
+    /// Canonical cross-sample evidence assessment. Live data always supplies it;
+    /// nil keeps old fixtures and persisted snapshots source-compatible.
+    var powerAssessment: PowerAssessment? = nil
     /// 分钟数；nil = 系统尚在测算。存数字而不是本地化字符串 —— model 层不碰译文，
     /// 否则切换语言后已有实例不会更新（Observation 追踪不到 body 之外的 L() 调用）。
     var timeRemainingMinutes: Int? = nil
@@ -156,6 +159,12 @@ enum ChargingSessionEndReason: String, Codable, Equatable {
     case legacy
 }
 
+enum ChargingSessionEvidence: String, Codable, Equatable {
+    case liveConfirmed
+    case retrospectivelyConfirmed
+    case legacy
+}
+
 /// One measured interval during which charge was actually entering the pack.
 /// Pauses shorter than the recorder's merge window stay inside one logical
 /// session, but `activeDurationSeconds` excludes those paused seconds.
@@ -170,6 +179,7 @@ struct ChargingSession: Identifiable, Equatable, Codable {
     let capacityGainMah: Int?
     let coverage: ChargingSessionCoverage
     let endReason: ChargingSessionEndReason
+    let evidence: ChargingSessionEvidence
     let note: UsageLevel
 
     var id: String { Self.identifierFormatter.string(from: startAt) }
@@ -199,7 +209,8 @@ struct ChargingSession: Identifiable, Equatable, Codable {
         capacityGainMah: Int? = nil,
         coverage: ChargingSessionCoverage = .complete,
         endReason: ChargingSessionEndReason = .stopped,
-        note: UsageLevel? = nil
+        note: UsageLevel? = nil,
+        evidence: ChargingSessionEvidence = .liveConfirmed
     ) {
         self.startAt = startAt
         self.endAt = max(endAt, startAt)
@@ -217,6 +228,7 @@ struct ChargingSession: Identifiable, Equatable, Codable {
         }
         self.coverage = coverage
         self.endReason = endReason
+        self.evidence = evidence
         let calculatedRate = self.activeDurationSeconds > 0
             ? Double(max(0, endPercent - startPercent)) / (self.activeDurationSeconds / 3600)
             : 0
@@ -249,13 +261,14 @@ struct ChargingSession: Identifiable, Equatable, Codable {
             endCapacityMah: nil,
             coverage: .complete,
             endReason: .legacy,
-            note: note
+            note: note,
+            evidence: .legacy
         )
     }
 
     private enum CodingKeys: String, CodingKey {
         case startAt, endAt, startPercent, endPercent, activeDurationSeconds
-        case startCapacityMah, endCapacityMah, capacityGainMah, coverage, endReason, note
+        case startCapacityMah, endCapacityMah, capacityGainMah, coverage, endReason, note, evidence
         // Legacy cache keys retained on encode so the file remains inspectable.
         case date, startTime, endTime, durationMinutes, ratePerHour
     }
@@ -315,7 +328,10 @@ struct ChargingSession: Identifiable, Equatable, Codable {
             capacityGainMah: try container.decodeIfPresent(Int.self, forKey: .capacityGainMah),
             coverage: try container.decodeIfPresent(ChargingSessionCoverage.self, forKey: .coverage) ?? .complete,
             endReason: try container.decodeIfPresent(ChargingSessionEndReason.self, forKey: .endReason) ?? .legacy,
-            note: decodedNote
+            note: decodedNote,
+            evidence: try container.decodeIfPresent(ChargingSessionEvidence.self, forKey: .evidence)
+                ?? (try container.decodeIfPresent(ChargingSessionEndReason.self, forKey: .endReason) == .legacy
+                    ? .legacy : .liveConfirmed)
         )
     }
 
@@ -331,6 +347,7 @@ struct ChargingSession: Identifiable, Equatable, Codable {
         try container.encodeIfPresent(capacityGainMah, forKey: .capacityGainMah)
         try container.encode(coverage, forKey: .coverage)
         try container.encode(endReason, forKey: .endReason)
+        try container.encode(evidence, forKey: .evidence)
         try container.encode(note, forKey: .note)
         try container.encode(date, forKey: .date)
         try container.encode(startTime, forKey: .startTime)
@@ -392,6 +409,9 @@ struct ChargingObservation: Equatable {
     let isEffectivelyCharging: Bool
     let percent: Int
     let rawCapacityMah: Int?
+    var rawMaxCapacityMah: Int? = nil
+    var gaugeUpdateTime: Date? = nil
+    var hasPositiveChargeEvidence: Bool = false
 }
 
 /// Pure state machine owned by BatteryService. Keeping transitions here makes
@@ -410,6 +430,13 @@ struct ChargingSessionTracker: Codable, Equatable {
     private(set) var activeDurationSeconds: TimeInterval = 0
     private(set) var wasActivelyCharging = false
     private(set) var pauseStartedAt: Date?
+    private(set) var startQMah: Int?
+    private(set) var latestQMah: Int?
+    private(set) var startMaxCapacityMah: Int?
+    private(set) var latestMaxCapacityMah: Int?
+    private(set) var distinctGaugeFrameCount: Int? = nil
+    private(set) var lastGaugeFrameAt: Date?
+    private(set) var sawPositiveChargeEvidence: Bool? = nil
 
     var hasSession: Bool { startAt != nil }
 
@@ -428,7 +455,7 @@ struct ChargingSessionTracker: Codable, Equatable {
 
     mutating func record(_ observation: ChargingObservation) -> ChargingSession? {
         guard hasSession else {
-            if observation.isEffectivelyCharging { begin(with: observation) }
+            if observation.isOnAC { begin(with: observation) }
             return nil
         }
 
@@ -436,7 +463,7 @@ struct ChargingSessionTracker: Codable, Equatable {
         if gap < 0 || gap > Self.pauseMergeSeconds {
             let completed = finish(coverage: .partial, reason: .observationGap)
             reset()
-            if observation.isEffectivelyCharging { begin(with: observation) }
+            if observation.isOnAC { begin(with: observation) }
             return completed
         }
 
@@ -463,6 +490,7 @@ struct ChargingSessionTracker: Codable, Equatable {
             lastActiveAt = observation.timestamp
             latestPercent = observation.percent
             if let raw = observation.rawCapacityMah { latestCapacityMah = raw }
+            updateEvidence(observation)
             lastObservationAt = observation.timestamp
             return nil
         }
@@ -472,6 +500,7 @@ struct ChargingSessionTracker: Codable, Equatable {
             pauseStartedAt = observation.timestamp
         }
         lastObservationAt = observation.timestamp
+        updateEvidence(observation)
 
         if let pauseStartedAt,
            observation.timestamp.timeIntervalSince(pauseStartedAt) > Self.pauseMergeSeconds {
@@ -485,28 +514,44 @@ struct ChargingSessionTracker: Codable, Equatable {
     private mutating func begin(with observation: ChargingObservation) {
         startAt = observation.timestamp
         lastObservationAt = observation.timestamp
-        lastActiveAt = observation.timestamp
+        lastActiveAt = observation.isEffectivelyCharging ? observation.timestamp : nil
         startPercent = observation.percent
         latestPercent = observation.percent
         startCapacityMah = observation.rawCapacityMah
         latestCapacityMah = observation.rawCapacityMah
+        startMaxCapacityMah = observation.rawMaxCapacityMah
+        latestMaxCapacityMah = observation.rawMaxCapacityMah
+        startQMah = qValue(observation)
+        latestQMah = startQMah
+        distinctGaugeFrameCount = 0
+        lastGaugeFrameAt = nil
+        sawPositiveChargeEvidence = false
+        updateEvidence(observation)
         activeDurationSeconds = 0
-        wasActivelyCharging = true
-        pauseStartedAt = nil
+        wasActivelyCharging = observation.isEffectivelyCharging
+        pauseStartedAt = observation.isEffectivelyCharging ? nil : observation.timestamp
     }
 
     private func finish(
         coverage: ChargingSessionCoverage,
         reason: ChargingSessionEndReason
     ) -> ChargingSession? {
-        guard let startAt, let endAt = lastActiveAt,
-              activeDurationSeconds >= Self.minimumSessionSeconds else { return nil }
+        guard let startAt, let endAt = lastActiveAt else { return nil }
         let capacityGain = {
             guard let startCapacityMah, let latestCapacityMah,
                   latestCapacityMah >= startCapacityMah else { return nil as Int? }
             return latestCapacityMah - startCapacityMah
         }()
-        guard latestPercent > startPercent || (capacityGain ?? 0) > 0 else { return nil }
+        let qGain = latestQMah.flatMap { latest in startQMah.map { latest - $0 } }
+        let threshold = max(5, Int((Double(latestMaxCapacityMah ?? startMaxCapacityMah ?? 0) * 0.001).rounded(.up)))
+        let liveConfirmed = activeDurationSeconds >= Self.minimumSessionSeconds
+            && (latestPercent > startPercent || (capacityGain ?? 0) > 0)
+        let retrospective = (distinctGaugeFrameCount ?? 0) >= 2
+            && (sawPositiveChargeEvidence ?? false)
+            && (qGain ?? capacityGain ?? 0) >= threshold
+        guard liveConfirmed || retrospective else { return nil }
+        let finalCapacityGain = startMaxCapacityMah == latestMaxCapacityMah
+            ? capacityGain : qGain.map { max(0, $0) }
         return ChargingSession(
             startAt: startAt,
             endAt: endAt,
@@ -515,10 +560,32 @@ struct ChargingSessionTracker: Codable, Equatable {
             activeDurationSeconds: activeDurationSeconds,
             startCapacityMah: startCapacityMah,
             endCapacityMah: latestCapacityMah,
-            capacityGainMah: capacityGain,
+            capacityGainMah: finalCapacityGain,
             coverage: coverage,
-            endReason: reason
+            endReason: reason,
+            evidence: liveConfirmed ? .liveConfirmed : .retrospectivelyConfirmed
         )
+    }
+
+    private mutating func updateEvidence(_ observation: ChargingObservation) {
+        latestPercent = observation.percent
+        if let raw = observation.rawCapacityMah { latestCapacityMah = raw }
+        if let max = observation.rawMaxCapacityMah { latestMaxCapacityMah = max }
+        if let q = qValue(observation) { latestQMah = q }
+        sawPositiveChargeEvidence = (sawPositiveChargeEvidence ?? false)
+            || observation.hasPositiveChargeEvidence
+            || observation.isEffectivelyCharging
+        let frame = observation.gaugeUpdateTime ?? observation.timestamp
+        if frame != lastGaugeFrameAt {
+            lastGaugeFrameAt = frame
+            distinctGaugeFrameCount = (distinctGaugeFrameCount ?? 0) + 1
+        }
+    }
+
+    private func qValue(_ observation: ChargingObservation) -> Int? {
+        guard let current = observation.rawCapacityMah,
+              let max = observation.rawMaxCapacityMah else { return nil }
+        return current - max
     }
 
     private mutating func reset() {
@@ -532,6 +599,13 @@ struct ChargingSessionTracker: Codable, Equatable {
         activeDurationSeconds = 0
         wasActivelyCharging = false
         pauseStartedAt = nil
+        startQMah = nil
+        latestQMah = nil
+        startMaxCapacityMah = nil
+        latestMaxCapacityMah = nil
+        distinctGaugeFrameCount = nil
+        lastGaugeFrameAt = nil
+        sawPositiveChargeEvidence = nil
     }
 }
 
@@ -569,9 +643,47 @@ struct RealtimeDataPoint: Identifiable, Codable {
     /// instead of relabelling old points with whichever adapter is connected now.
     let adapterDescription: String?
     let adapterOutputPower: Double?
+    /// Signed battery-side power. Positive charges the pack; negative powers the Mac.
+    let batteryPower: Double?
     let chargingPower: Double?
     let cycleCount: Int?
     let healthPercent: Double?
+    let powerEpochID: UInt64?
+    let connectionPhase: EvidencePhase?
+    let connectionConfidence: Int?
+    let batteryFlowState: BatteryFlowState?
+    let batteryFlowPhase: EvidencePhase?
+    let batteryFlowConfidence: Int?
+    let supplyState: SupplyState?
+    let supplyConfidence: Int?
+    let gaugeFrameAt: Date?
+    let rawMaxCapacity: Int?
+    /// Raw pack-voltage field retained separately from `voltage` so the two
+    /// overview cards and their histories never relabel one another. Stored in V.
+    let appleRawBatteryVoltage: Double?
+    /// Raw instantaneous battery current in mA, sign intact.
+    let instantAmperage: Double?
+    let systemVoltageIn: Double?
+    let systemCurrentIn: Double?
+    let systemLoad: Double?
+    let observedAdapterInputPower: Double?
+    let observedChargingPower: Double?
+    let systemPowerQuality: PowerValueQuality?
+    let adapterInputQuality: PowerValueQuality?
+    let batteryPowerQuality: PowerValueQuality?
+    let chargingPowerQuality: PowerValueQuality?
+    let systemPowerOrigin: EvidenceOrigin?
+    let adapterInputOrigin: EvidenceOrigin?
+    let batteryPowerOrigin: EvidenceOrigin?
+    let chargingPowerOrigin: EvidenceOrigin?
+    let measurementStage: PowerMeasurementStage?
+    let measurementConnectionStartedAt: Date?
+    let measurementBaselineGaugeAt: Date?
+    let measurementDirectionFrames: Int?
+    let measurementVerifiedSpan: TimeInterval?
+    let measurementTargetSpan: TimeInterval?
+    let measurementExpectedCompletionAt: Date?
+    let measurementGaugeFresh: Bool?
     /// Raw samples have a weight of one. Three-minute archive buckets carry the
     /// number of real polls they summarize, which lets an interrupted bucket be
     /// resumed after relaunch without counting an average as one fresh sample.
@@ -594,10 +706,44 @@ struct RealtimeDataPoint: Identifiable, Codable {
         adapterRatedPower: Double? = nil,
         adapterDescription: String? = nil,
         adapterOutputPower: Double? = nil,
+        batteryPower: Double? = nil,
         chargingPower: Double? = nil,
         cycleCount: Int? = nil,
         healthPercent: Double? = nil,
-        sampleCount: Int = 1
+        sampleCount: Int = 1,
+        powerEpochID: UInt64? = nil,
+        connectionPhase: EvidencePhase? = nil,
+        connectionConfidence: Int? = nil,
+        batteryFlowState: BatteryFlowState? = nil,
+        batteryFlowPhase: EvidencePhase? = nil,
+        batteryFlowConfidence: Int? = nil,
+        supplyState: SupplyState? = nil,
+        supplyConfidence: Int? = nil,
+        gaugeFrameAt: Date? = nil,
+        rawMaxCapacity: Int? = nil,
+        appleRawBatteryVoltage: Double? = nil,
+        instantAmperage: Double? = nil,
+        systemVoltageIn: Double? = nil,
+        systemCurrentIn: Double? = nil,
+        systemLoad: Double? = nil,
+        observedAdapterInputPower: Double? = nil,
+        observedChargingPower: Double? = nil,
+        systemPowerQuality: PowerValueQuality? = nil,
+        adapterInputQuality: PowerValueQuality? = nil,
+        batteryPowerQuality: PowerValueQuality? = nil,
+        chargingPowerQuality: PowerValueQuality? = nil,
+        systemPowerOrigin: EvidenceOrigin? = nil,
+        adapterInputOrigin: EvidenceOrigin? = nil,
+        batteryPowerOrigin: EvidenceOrigin? = nil,
+        chargingPowerOrigin: EvidenceOrigin? = nil,
+        measurementStage: PowerMeasurementStage? = nil,
+        measurementConnectionStartedAt: Date? = nil,
+        measurementBaselineGaugeAt: Date? = nil,
+        measurementDirectionFrames: Int? = nil,
+        measurementVerifiedSpan: TimeInterval? = nil,
+        measurementTargetSpan: TimeInterval? = nil,
+        measurementExpectedCompletionAt: Date? = nil,
+        measurementGaugeFresh: Bool? = nil
     ) {
         self.timestamp = timestamp
         self.voltage = voltage
@@ -613,17 +759,62 @@ struct RealtimeDataPoint: Identifiable, Codable {
         self.adapterRatedPower = adapterRatedPower
         self.adapterDescription = adapterDescription
         self.adapterOutputPower = adapterOutputPower
+        self.batteryPower = batteryPower
         self.chargingPower = chargingPower
         self.cycleCount = cycleCount
         self.healthPercent = healthPercent
         self.sampleCount = max(1, sampleCount)
+        self.powerEpochID = powerEpochID
+        self.connectionPhase = connectionPhase
+        self.connectionConfidence = connectionConfidence
+        self.batteryFlowState = batteryFlowState
+        self.batteryFlowPhase = batteryFlowPhase
+        self.batteryFlowConfidence = batteryFlowConfidence
+        self.supplyState = supplyState
+        self.supplyConfidence = supplyConfidence
+        self.gaugeFrameAt = gaugeFrameAt
+        self.rawMaxCapacity = rawMaxCapacity
+        self.appleRawBatteryVoltage = appleRawBatteryVoltage
+        self.instantAmperage = instantAmperage
+        self.systemVoltageIn = systemVoltageIn
+        self.systemCurrentIn = systemCurrentIn
+        self.systemLoad = systemLoad
+        self.observedAdapterInputPower = observedAdapterInputPower
+        self.observedChargingPower = observedChargingPower
+        self.systemPowerQuality = systemPowerQuality
+        self.adapterInputQuality = adapterInputQuality
+        self.batteryPowerQuality = batteryPowerQuality
+        self.chargingPowerQuality = chargingPowerQuality
+        self.systemPowerOrigin = systemPowerOrigin
+        self.adapterInputOrigin = adapterInputOrigin
+        self.batteryPowerOrigin = batteryPowerOrigin
+        self.chargingPowerOrigin = chargingPowerOrigin
+        self.measurementStage = measurementStage
+        self.measurementConnectionStartedAt = measurementConnectionStartedAt
+        self.measurementBaselineGaugeAt = measurementBaselineGaugeAt
+        self.measurementDirectionFrames = measurementDirectionFrames
+        self.measurementVerifiedSpan = measurementVerifiedSpan
+        self.measurementTargetSpan = measurementTargetSpan
+        self.measurementExpectedCompletionAt = measurementExpectedCompletionAt
+        self.measurementGaugeFresh = measurementGaugeFresh
     }
 
     private enum CodingKeys: String, CodingKey {
         case timestamp, voltage, amperage, power, temperature, percent
         case inputPower, adapterVoltage, adapterCurrent, isOnAC, rawCurrentCapacity
-        case adapterRatedPower, adapterDescription, adapterOutputPower, chargingPower, cycleCount, healthPercent
+        case adapterRatedPower, adapterDescription, adapterOutputPower, batteryPower, chargingPower, cycleCount, healthPercent
         case sampleCount
+        case powerEpochID, connectionPhase, connectionConfidence
+        case batteryFlowState, batteryFlowPhase, batteryFlowConfidence
+        case supplyState, supplyConfidence, gaugeFrameAt, rawMaxCapacity
+        case appleRawBatteryVoltage, instantAmperage
+        case systemVoltageIn, systemCurrentIn, systemLoad
+        case observedAdapterInputPower, observedChargingPower
+        case systemPowerQuality, adapterInputQuality, batteryPowerQuality, chargingPowerQuality
+        case systemPowerOrigin, adapterInputOrigin, batteryPowerOrigin, chargingPowerOrigin
+        case measurementStage, measurementConnectionStartedAt, measurementBaselineGaugeAt
+        case measurementDirectionFrames, measurementVerifiedSpan, measurementTargetSpan
+        case measurementExpectedCompletionAt, measurementGaugeFresh
     }
 
     init(from decoder: Decoder) throws {
@@ -642,9 +833,43 @@ struct RealtimeDataPoint: Identifiable, Codable {
         adapterRatedPower = try values.decodeIfPresent(Double.self, forKey: .adapterRatedPower)
         adapterDescription = try values.decodeIfPresent(String.self, forKey: .adapterDescription)
         adapterOutputPower = try values.decodeIfPresent(Double.self, forKey: .adapterOutputPower)
+        batteryPower = try values.decodeIfPresent(Double.self, forKey: .batteryPower)
         chargingPower = try values.decodeIfPresent(Double.self, forKey: .chargingPower)
         cycleCount = try values.decodeIfPresent(Int.self, forKey: .cycleCount)
         healthPercent = try values.decodeIfPresent(Double.self, forKey: .healthPercent)
         sampleCount = max(1, try values.decodeIfPresent(Int.self, forKey: .sampleCount) ?? 1)
+        powerEpochID = try values.decodeIfPresent(UInt64.self, forKey: .powerEpochID)
+        connectionPhase = try values.decodeIfPresent(EvidencePhase.self, forKey: .connectionPhase)
+        connectionConfidence = try values.decodeIfPresent(Int.self, forKey: .connectionConfidence)
+        batteryFlowState = try values.decodeIfPresent(BatteryFlowState.self, forKey: .batteryFlowState)
+        batteryFlowPhase = try values.decodeIfPresent(EvidencePhase.self, forKey: .batteryFlowPhase)
+        batteryFlowConfidence = try values.decodeIfPresent(Int.self, forKey: .batteryFlowConfidence)
+        supplyState = try values.decodeIfPresent(SupplyState.self, forKey: .supplyState)
+        supplyConfidence = try values.decodeIfPresent(Int.self, forKey: .supplyConfidence)
+        gaugeFrameAt = try values.decodeIfPresent(Date.self, forKey: .gaugeFrameAt)
+        rawMaxCapacity = try values.decodeIfPresent(Int.self, forKey: .rawMaxCapacity)
+        appleRawBatteryVoltage = try values.decodeIfPresent(Double.self, forKey: .appleRawBatteryVoltage)
+        instantAmperage = try values.decodeIfPresent(Double.self, forKey: .instantAmperage)
+        systemVoltageIn = try values.decodeIfPresent(Double.self, forKey: .systemVoltageIn)
+        systemCurrentIn = try values.decodeIfPresent(Double.self, forKey: .systemCurrentIn)
+        systemLoad = try values.decodeIfPresent(Double.self, forKey: .systemLoad)
+        observedAdapterInputPower = try values.decodeIfPresent(Double.self, forKey: .observedAdapterInputPower)
+        observedChargingPower = try values.decodeIfPresent(Double.self, forKey: .observedChargingPower)
+        systemPowerQuality = try values.decodeIfPresent(PowerValueQuality.self, forKey: .systemPowerQuality)
+        adapterInputQuality = try values.decodeIfPresent(PowerValueQuality.self, forKey: .adapterInputQuality)
+        batteryPowerQuality = try values.decodeIfPresent(PowerValueQuality.self, forKey: .batteryPowerQuality)
+        chargingPowerQuality = try values.decodeIfPresent(PowerValueQuality.self, forKey: .chargingPowerQuality)
+        systemPowerOrigin = try values.decodeIfPresent(EvidenceOrigin.self, forKey: .systemPowerOrigin)
+        adapterInputOrigin = try values.decodeIfPresent(EvidenceOrigin.self, forKey: .adapterInputOrigin)
+        batteryPowerOrigin = try values.decodeIfPresent(EvidenceOrigin.self, forKey: .batteryPowerOrigin)
+        chargingPowerOrigin = try values.decodeIfPresent(EvidenceOrigin.self, forKey: .chargingPowerOrigin)
+        measurementStage = try values.decodeIfPresent(PowerMeasurementStage.self, forKey: .measurementStage)
+        measurementConnectionStartedAt = try values.decodeIfPresent(Date.self, forKey: .measurementConnectionStartedAt)
+        measurementBaselineGaugeAt = try values.decodeIfPresent(Date.self, forKey: .measurementBaselineGaugeAt)
+        measurementDirectionFrames = try values.decodeIfPresent(Int.self, forKey: .measurementDirectionFrames)
+        measurementVerifiedSpan = try values.decodeIfPresent(TimeInterval.self, forKey: .measurementVerifiedSpan)
+        measurementTargetSpan = try values.decodeIfPresent(TimeInterval.self, forKey: .measurementTargetSpan)
+        measurementExpectedCompletionAt = try values.decodeIfPresent(Date.self, forKey: .measurementExpectedCompletionAt)
+        measurementGaugeFresh = try values.decodeIfPresent(Bool.self, forKey: .measurementGaugeFresh)
     }
 }

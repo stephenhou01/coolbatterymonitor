@@ -596,6 +596,27 @@
       "it": "Collegato all'alimentazione",
       "pt": "Conectado à tomada"
     },
+    "shell.metric_group_battery": {
+      "en": "Battery metrics", "zh-Hans": "电池指标", "zh-Hant": "電池指標", "ja": "バッテリー指標", "ko": "배터리 지표", "de": "Batteriewerte", "es": "Métricas de batería", "fr": "Indicateurs de batterie", "it": "Metriche batteria", "pt": "Métricas da bateria"
+    },
+    "shell.metric_group_battery_basic": {
+      "en": "Battery basics", "zh-Hans": "电池基本参数", "zh-Hant": "電池基本參數", "ja": "バッテリー基本情報", "ko": "배터리 기본 정보", "de": "Akku-Grundwerte", "es": "Datos básicos de batería", "fr": "Données de base batterie", "it": "Dati base batteria", "pt": "Dados básicos da bateria"
+    },
+    "shell.metric_group_battery_discharge": {
+      "en": "Battery discharge", "zh-Hans": "电池放电", "zh-Hant": "電池放電", "ja": "バッテリー放電", "ko": "배터리 방전", "de": "Akku-Entladung", "es": "Descarga de batería", "fr": "Décharge de la batterie", "it": "Scarica della batteria", "pt": "Descarga da bateria"
+    },
+    "shell.metric_group_battery_charging": {
+      "en": "Battery charging", "zh-Hans": "电池充电", "zh-Hant": "電池充電", "ja": "バッテリー充電", "ko": "배터리 충전", "de": "Akku-Ladung", "es": "Carga de batería", "fr": "Charge de la batterie", "it": "Carica della batteria", "pt": "Carregamento da bateria"
+    },
+    "shell.metric_group_charger": {
+      "en": "Charger metrics", "zh-Hans": "充电器指标", "zh-Hant": "充電器指標", "ja": "充電器の指標", "ko": "충전기 지표", "de": "Ladegerätwerte", "es": "Métricas del cargador", "fr": "Indicateurs du chargeur", "it": "Metriche caricatore", "pt": "Métricas do carregador"
+    },
+    "shell.metric_group_computer": {
+      "en": "Computer metrics", "zh-Hans": "电脑主机指标", "zh-Hant": "電腦主機指標", "ja": "コンピュータの指標", "ko": "컴퓨터 지표", "de": "Computerwerte", "es": "Métricas del equipo", "fr": "Indicateurs de l’ordinateur", "it": "Metriche computer", "pt": "Métricas do computador"
+    },
+    "shell.computer_host_power": {
+      "en": "Computer live power", "zh-Hans": "电脑主机实时功率", "zh-Hant": "電腦主機即時功率", "ja": "コンピュータのリアルタイム電力", "ko": "컴퓨터 실시간 전력", "de": "Live-Leistung des Computers", "es": "Potencia en vivo del equipo", "fr": "Puissance instantanée de l’ordinateur", "it": "Potenza live del computer", "pt": "Potência em tempo real do computador"
+    },
     "shell.on_battery": {
       "en": "Running on battery",
       "zh-Hans": "正在使用电池",
@@ -609,40 +630,40 @@
       "pt": "Funcionando na bateria"
     },
     "shell.power_hint": {
-      "en": "Whole-Mac live power",
-      "zh-Hans": "整机实时功率",
-      "zh-Hant": "整機即時功率",
-      "ja": "Mac 全体のリアルタイム電力",
-      "ko": "Mac 전체 실시간 전력",
-      "de": "Echtzeitleistung des gesamten Macs",
-      "es": "Potencia en vivo de todo el Mac",
-      "fr": "Puissance en direct de tout le Mac",
-      "it": "Potenza live dell'intero Mac",
-      "pt": "Potência ao vivo de todo o Mac"
+      "en": "Whole-computer live load",
+      "zh-Hans": "电脑主机当前实时负载",
+      "zh-Hant": "電腦主機目前即時負載",
+      "ja": "コンピュータ全体のリアルタイム負荷",
+      "ko": "컴퓨터 전체 실시간 부하",
+      "de": "Live-Last des gesamten Computers",
+      "es": "Carga en vivo de todo el equipo",
+      "fr": "Charge instantanée de tout l’ordinateur",
+      "it": "Carico live dell’intero computer",
+      "pt": "Carga em tempo real de todo o computador"
     },
     "shell.adapter": {
-      "en": "Adapter power",
-      "zh-Hans": "适配器功率",
-      "zh-Hant": "電源轉接器功率",
-      "ja": "アダプタ電力",
-      "ko": "어댑터 전력",
-      "de": "Netzteilleistung",
-      "es": "Potencia del adaptador",
-      "fr": "Puissance de l'adaptateur",
-      "it": "Potenza alimentatore",
-      "pt": "Potência do adaptador"
+      "en": "Charger negotiated power limit",
+      "zh-Hans": "充电器协商功率上限",
+      "zh-Hant": "充電器協商功率上限",
+      "ja": "充電器の交渉電力上限",
+      "ko": "충전기 협상 전력 한도",
+      "de": "Ausgehandeltes Leistungslimit des Ladegeräts",
+      "es": "Límite de potencia negociado del cargador",
+      "fr": "Limite de puissance négociée du chargeur",
+      "it": "Limite di potenza negoziato del caricatore",
+      "pt": "Limite de potência negociado do carregador"
     },
     "shell.adapter_connected": {
-      "en": "Current rated power",
-      "zh-Hans": "当前额定功率",
-      "zh-Hant": "目前額定功率",
-      "ja": "現在の定格電力",
-      "ko": "현재 정격 전력",
-      "de": "Aktuelle Nennleistung",
-      "es": "Potencia nominal actual",
-      "fr": "Puissance nominale actuelle",
-      "it": "Potenza nominale attuale",
-      "pt": "Potência nominal atual"
+      "en": "Capability limit · not live output",
+      "zh-Hans": "能力上限 · 不是实时输出功率",
+      "zh-Hant": "能力上限 · 不是即時輸出功率",
+      "ja": "能力上限・リアルタイム出力ではありません",
+      "ko": "성능 한도 · 실시간 출력 아님",
+      "de": "Leistungsgrenze · keine Live-Ausgabe",
+      "es": "Límite de capacidad · no es salida en vivo",
+      "fr": "Limite de capacité · pas une sortie instantanée",
+      "it": "Limite di capacità · non è l’uscita live",
+      "pt": "Limite de capacidade · não é saída em tempo real"
     },
     "shell.not_connected": {
       "en": "Not connected",
@@ -657,16 +678,25 @@
       "pt": "Não conectado"
     },
     "shell.charge_power": {
-      "en": "Charging power",
-      "zh-Hans": "充电功率",
-      "zh-Hant": "充電功率",
-      "ja": "充電電力",
-      "ko": "충전 전력",
-      "de": "Ladeleistung",
-      "es": "Potencia de carga",
-      "fr": "Puissance de charge",
-      "it": "Potenza di carica",
-      "pt": "Potência de carga"
+      "en": "Battery charging power",
+      "zh-Hans": "电池充电功率",
+      "zh-Hant": "電池充電功率",
+      "ja": "バッテリー充電電力",
+      "ko": "배터리 충전 전력",
+      "de": "Akku-Ladeleistung",
+      "es": "Potencia de carga de la batería",
+      "fr": "Puissance de charge de la batterie",
+      "it": "Potenza di carica della batteria",
+      "pt": "Potência de carregamento da bateria"
+    },
+    "shell.discharge_power": {
+      "en": "Battery discharge power", "zh-Hans": "电池放电功率", "zh-Hant": "電池放電功率", "ja": "バッテリー放電電力", "ko": "배터리 방전 전력", "de": "Akku-Entladeleistung", "es": "Potencia de descarga de la batería", "fr": "Puissance de décharge de la batterie", "it": "Potenza di scarica della batteria", "pt": "Potência de descarga da bateria"
+    },
+    "shell.charging_current": {
+      "en": "Battery charging current", "zh-Hans": "电池充电电流", "zh-Hant": "電池充電電流", "ja": "バッテリー充電電流", "ko": "배터리 충전 전류", "de": "Akku-Ladestrom", "es": "Corriente de carga de la batería", "fr": "Courant de charge de la batterie", "it": "Corrente di carica della batteria", "pt": "Corrente de carregamento da bateria"
+    },
+    "shell.discharge_current": {
+      "en": "Battery discharge current", "zh-Hans": "电池放电电流", "zh-Hant": "電池放電電流", "ja": "バッテリー放電電流", "ko": "배터리 방전 전류", "de": "Akku-Entladestrom", "es": "Corriente de descarga de la batería", "fr": "Courant de décharge de la batterie", "it": "Corrente di scarica della batteria", "pt": "Corrente de descarga da bateria"
     },
     "shell.charging": {
       "en": "Charging",
@@ -812,6 +842,54 @@
       "it": "Velocità di scarica",
       "pt": "Velocidade de descarga"
     },
+    "shell.battery_pack_voltage": {
+      "en": "Battery pack voltage", "zh-Hans": "电池组电压", "zh-Hant": "電池組電壓", "ja": "バッテリーパック電圧", "ko": "배터리 팩 전압", "de": "Akkuspannung", "es": "Voltaje del pack", "fr": "Tension du pack", "it": "Tensione del pacco", "pt": "Tensão do pack"
+    },
+    "shell.raw_battery_voltage": {
+      "en": "Raw battery pack voltage", "zh-Hans": "原始电池组电压", "zh-Hant": "原始電池組電壓", "ja": "バッテリーパック生電圧", "ko": "원시 배터리 팩 전압", "de": "Rohe Akkuspannung", "es": "Voltaje bruto del pack", "fr": "Tension brute du pack", "it": "Tensione grezza del pacco", "pt": "Tensão bruta do pack"
+    },
+    "shell.input_voltage": {
+      "en": "Charger output voltage", "zh-Hans": "充电器输出电压", "zh-Hant": "充電器輸出電壓", "ja": "充電器の出力電圧", "ko": "충전기 출력 전압", "de": "Ausgangsspannung des Ladegeräts", "es": "Voltaje de salida del cargador", "fr": "Tension de sortie du chargeur", "it": "Tensione di uscita del caricatore", "pt": "Tensão de saída do carregador"
+    },
+    "shell.smoothed_battery_current": {
+      "en": "Smoothed battery current", "zh-Hans": "平滑电池电流", "zh-Hant": "平滑電池電流", "ja": "平滑化バッテリー電流", "ko": "평활 배터리 전류", "de": "Geglätteter Batteriestrom", "es": "Corriente suavizada", "fr": "Courant batterie lissé", "it": "Corrente batteria livellata", "pt": "Corrente suavizada da bateria"
+    },
+    "shell.instant_battery_current": {
+      "en": "Instantaneous battery current", "zh-Hans": "瞬时电池电流", "zh-Hant": "瞬時電池電流", "ja": "瞬時バッテリー電流", "ko": "순간 배터리 전류", "de": "Momentaner Batteriestrom", "es": "Corriente instantánea", "fr": "Courant batterie instantané", "it": "Corrente batteria istantanea", "pt": "Corrente instantânea da bateria"
+    },
+    "shell.input_current": {
+      "en": "Charger output current", "zh-Hans": "充电器输出电流", "zh-Hant": "充電器輸出電流", "ja": "充電器の出力電流", "ko": "충전기 출력 전류", "de": "Ausgangsstrom des Ladegeräts", "es": "Corriente de salida del cargador", "fr": "Courant de sortie du chargeur", "it": "Corrente di uscita del caricatore", "pt": "Corrente de saída do carregador"
+    },
+    "p.battery_voltage_hint": {
+      "en": "Current battery pack voltage", "zh-Hans": "电池组当前实时电压", "zh-Hant": "電池組目前即時電壓", "ja": "現在のバッテリーパック電圧", "ko": "현재 배터리 팩 전압", "de": "Aktuelle Akkuspannung", "es": "Voltaje actual del pack", "fr": "Tension actuelle du pack", "it": "Tensione attuale del pacco", "pt": "Tensão atual do pack"
+    },
+    "p.raw_battery_voltage_hint": {
+      "en": "Raw IORegistry pack reading", "zh-Hans": "IORegistry 原始电池组读数", "zh-Hant": "IORegistry 原始電池組讀數", "ja": "IORegistry のパック生値", "ko": "IORegistry 원시 팩 판독값", "de": "Roher IORegistry-Packwert", "es": "Lectura bruta de IORegistry", "fr": "Lecture brute d’IORegistry", "it": "Lettura grezza di IORegistry", "pt": "Leitura bruta do IORegistry"
+    },
+    "p.battery_current_sign_hint": {
+      "en": "Positive charges · negative discharges", "zh-Hans": "正数充电 · 负数放电", "zh-Hant": "正數充電 · 負數放電", "ja": "正は充電・負は放電", "ko": "양수 충전 · 음수 방전", "de": "Positiv lädt · negativ entlädt", "es": "Positivo carga · negativo descarga", "fr": "Positif charge · négatif décharge", "it": "Positivo carica · negativo scarica", "pt": "Positivo carrega · negativo descarrega"
+    },
+    "p.instant_battery_current_hint": {
+      "en": "Signed current · noisier reading", "zh-Hans": "带方向电流 · 波动较大", "zh-Hant": "帶方向電流 · 波動較大", "ja": "符号付き電流・変動大", "ko": "방향 전류 · 변동이 큼", "de": "Strom mit Vorzeichen · stärker schwankend", "es": "Corriente con signo · más variable", "fr": "Courant signé · plus variable", "it": "Corrente con segno · più variabile", "pt": "Corrente com sinal · mais variável"
+    },
+    "p.help_summary_raw_battery_voltage": {
+      "en": "The raw pack-voltage field is kept separate from Voltage so the two system readings and their histories can be compared without relabelling either one.", "zh-Hans": "原始电池组电压与 Voltage 分开保留，便于比较两项系统读数及各自历史，不把其中一个改名冒充另一个。", "zh-Hant": "原始電池組電壓與 Voltage 分開保留，便於比較兩項系統讀數及各自歷史，不把其中一個改名冒充另一個。", "ja": "生のパック電圧を Voltage と分けて保持し、どちらも別の読み値として履歴を比較できます。", "ko": "원시 팩 전압을 Voltage와 별도로 보존해 두 시스템 판독값과 각 이력을 바꿔 부르지 않고 비교합니다.", "de": "Die rohe Akkuspannung bleibt von Voltage getrennt, damit beide Systemwerte und ihre Verläufe unverfälscht verglichen werden können.", "es": "El voltaje bruto se conserva separado de Voltage para comparar ambos valores y sus historiales sin cambiarles el nombre.", "fr": "La tension brute reste distincte de Voltage afin de comparer les deux mesures et leurs historiques sans les confondre.", "it": "La tensione grezza resta separata da Voltage per confrontare entrambe le letture e le relative cronologie senza rinominarle.", "pt": "A tensão bruta fica separada de Voltage para comparar as duas leituras e seus históricos sem renomeá-las."
+    },
+    "p.help_summary_smoothed_current": {
+      "en": "This is the gauge’s smoothed signed current. A stale gauge frame after a cable change can briefly disagree with the current connection, so it does not replace the app’s charging verdict.", "zh-Hans": "这是电量计平滑后的带符号电流。插拔后的旧 Gauge 帧可能短暂违背当前连接状态，因此它不能替代 App 的充电结论。", "zh-Hant": "這是電量計平滑後的帶符號電流。插拔後的舊 Gauge 幀可能短暫違背目前連接狀態，因此它不能取代 App 的充電結論。", "ja": "ゲージが平滑化した符号付き電流です。ケーブル変更後の古いフレームは接続状態と一時的に食い違うため、App の充電判定には代用しません。", "ko": "게이지가 평활한 부호 전류입니다. 케이블 변경 뒤 오래된 프레임은 연결 상태와 잠시 다를 수 있어 앱의 충전 판정을 대신하지 않습니다.", "de": "Dies ist der geglättete Strom des Messchips mit Vorzeichen. Ein altes Frame kann nach einem Kabelwechsel kurz der Verbindung widersprechen und ersetzt daher nicht das Ladeurteil der App.", "es": "Es la corriente suavizada y con signo del medidor. Un frame antiguo puede contradecir brevemente la conexión tras cambiar el cable, por lo que no sustituye el veredicto de carga.", "fr": "Il s’agit du courant signé lissé par la jauge. Une trame ancienne peut brièvement contredire la connexion après un changement de câble et ne remplace donc pas le verdict de charge.", "it": "È la corrente con segno livellata dal misuratore. Un frame precedente può contraddire per poco la connessione dopo un cambio cavo e non sostituisce il verdetto di carica.", "pt": "É a corrente com sinal suavizada pelo medidor. Um frame antigo pode divergir brevemente da conexão após trocar o cabo e não substitui o veredito de carga."
+    },
+    "p.help_summary_instant_current": {
+      "en": "This is the gauge’s noisier instantaneous signed current. Use its trend for diagnosis; connection freshness and capacity evidence still determine the app’s charging verdict.", "zh-Hans": "这是电量计波动更大的瞬时带符号电流，适合观察诊断趋势；App 的充电结论仍由连接新鲜度和容量证据决定。", "zh-Hant": "這是電量計波動更大的瞬時帶符號電流，適合觀察診斷趨勢；App 的充電結論仍由連接新鮮度和容量證據決定。", "ja": "変動の大きいゲージの瞬時符号付き電流です。診断には推移を使い、App の充電判定は接続の新鮮さと容量証拠で決めます。", "ko": "변동이 큰 게이지 순간 부호 전류입니다. 진단에는 추세를 사용하며 앱의 충전 판정은 연결 최신성과 용량 근거로 결정합니다.", "de": "Dies ist der stärker schwankende Momentanstrom des Messchips. Für Diagnosen zählt der Verlauf; Verbindungsfrische und Kapazitätsbelege bestimmen weiterhin das Ladeurteil.", "es": "Es la corriente instantánea con signo, más ruidosa. Usa la tendencia para diagnosticar; la conexión reciente y la capacidad siguen determinando la carga.", "fr": "C’est le courant instantané signé, plus bruité. La tendance sert au diagnostic ; la fraîcheur de connexion et la capacité déterminent toujours la charge.", "it": "È la corrente istantanea con segno, più rumorosa. Per la diagnosi conta l’andamento; freschezza della connessione e capacità determinano la carica.", "pt": "É a corrente instantânea com sinal, mais ruidosa. Use a tendência no diagnóstico; conexão recente e capacidade continuam determinando a carga."
+    },
+    "p.help_source_raw_battery_electrical": {
+      "en": "Direct private AppleSmartBattery IORegistry reading; diagnostic evidence, not a public cross-model protocol guarantee.", "zh-Hans": "AppleSmartBattery IORegistry 私有字段直读；属于诊断证据，不代表跨机型公开协议保证。", "zh-Hant": "AppleSmartBattery IORegistry 私有欄位直讀；屬於診斷證據，不代表跨機型公開協定保證。", "ja": "AppleSmartBattery IORegistry の非公開フィールド直読です。診断証拠であり、機種共通の公開仕様保証ではありません。", "ko": "AppleSmartBattery IORegistry 비공개 필드 직접 판독값으로, 진단 근거이며 모델 공통 공개 규약 보장은 아닙니다.", "de": "Direkter privater AppleSmartBattery-IORegistry-Wert; Diagnosebeleg, keine öffentliche modellübergreifende Protokollgarantie.", "es": "Lectura directa de un campo privado de AppleSmartBattery en IORegistry; evidencia diagnóstica, no garantía pública entre modelos.", "fr": "Lecture directe d’un champ privé AppleSmartBattery dans IORegistry ; preuve diagnostique, pas garantie publique entre modèles.", "it": "Lettura diretta di un campo privato AppleSmartBattery in IORegistry; evidenza diagnostica, non garanzia pubblica tra modelli.", "pt": "Leitura direta de campo privado AppleSmartBattery no IORegistry; evidência diagnóstica, não garantia pública entre modelos."
+    },
+    "p.help_source_input_electrical": {
+      "en": "Direct private PowerTelemetryData reading shown only while the product connection is connected; by itself it does not qualify stable input power.", "zh-Hans": "PowerTelemetryData 私有字段直读，仅在产品连接判定为已连接时展示；单独一项不能证明稳定输入功率。", "zh-Hant": "PowerTelemetryData 私有欄位直讀，僅在產品連接判定為已連接時顯示；單獨一項不能證明穩定輸入功率。", "ja": "PowerTelemetryData の非公開フィールド直読で、製品上の接続が確定した間だけ表示します。単独では安定入力電力を証明しません。", "ko": "PowerTelemetryData 비공개 필드 직접 판독값이며 제품 연결이 확인된 동안만 표시합니다. 이 값만으로 안정 입력 전력을 확정하지 않습니다.", "de": "Direkter privater PowerTelemetryData-Wert, nur bei bestätigter Produktverbindung; allein qualifiziert er keine stabile Eingangsleistung.", "es": "Lectura directa privada de PowerTelemetryData, visible solo con conexión confirmada; por sí sola no valida potencia de entrada estable.", "fr": "Lecture privée directe de PowerTelemetryData, visible seulement si la connexion produit est confirmée ; seule, elle ne valide pas une puissance stable.", "it": "Lettura privata diretta di PowerTelemetryData, visibile solo con connessione confermata; da sola non qualifica una potenza stabile.", "pt": "Leitura privada direta de PowerTelemetryData, exibida apenas com conexão confirmada; sozinha não qualifica potência estável."
+    },
+    "p.help_formula_millivolts_to_volts": {
+      "en": "Volts = millivolts ÷ 1,000", "zh-Hans": "伏特 = 毫伏 ÷ 1000", "zh-Hant": "伏特 = 毫伏 ÷ 1000", "ja": "ボルト = ミリボルト ÷ 1,000", "ko": "볼트 = 밀리볼트 ÷ 1,000", "de": "Volt = Millivolt ÷ 1.000", "es": "Voltios = milivoltios ÷ 1.000", "fr": "Volts = millivolts ÷ 1 000", "it": "Volt = millivolt ÷ 1.000", "pt": "Volts = milivolts ÷ 1.000"
+    },
     "p.battery_level_hint": {
       "en": "System 0–100%% level",
       "zh-Hans": "系统 0–100%% 电量",
@@ -823,6 +901,66 @@
       "fr": "Niveau système 0–100%%",
       "it": "Livello di sistema 0–100%%",
       "pt": "Nível do sistema 0–100%%"
+    },
+    "p.time_to_full_hint": {
+      "en": "Direct system AvgTimeToFull value",
+      "zh-Hans": "系统 AvgTimeToFull 直接值",
+      "zh-Hant": "系統 AvgTimeToFull 直接值",
+      "ja": "システム AvgTimeToFull の直接値",
+      "ko": "시스템 AvgTimeToFull 직접 값",
+      "de": "Direkter Systemwert AvgTimeToFull",
+      "es": "Valor directo del sistema AvgTimeToFull",
+      "fr": "Valeur système directe AvgTimeToFull",
+      "it": "Valore diretto di sistema AvgTimeToFull",
+      "pt": "Valor direto do sistema AvgTimeToFull"
+    },
+    "p.charging_no_discharge_data": {
+      "en": "Charging · no discharge data",
+      "zh-Hans": "充电中，无放电相关数据",
+      "zh-Hant": "充電中，無放電相關資料",
+      "ja": "充電中・放電データなし",
+      "ko": "충전 중 · 방전 관련 데이터 없음",
+      "de": "Ladevorgang · keine Entladedaten",
+      "es": "Cargando · sin datos de descarga",
+      "fr": "En charge · aucune donnée de décharge",
+      "it": "In carica · nessun dato di scarica",
+      "pt": "Carregando · sem dados de descarga"
+    },
+    "p.help_summary_time_to_full": {
+      "en": "The system gauge's current estimate of the minutes remaining until the battery is full. It appears only while charging and when the reading is valid.",
+      "zh-Hans": "系统电量计当前给出的充满剩余时间；只在正在充电且读数有效时显示。",
+      "zh-Hant": "系統電量計目前給出的充滿剩餘時間；只在正在充電且讀數有效時顯示。",
+      "ja": "システムのバッテリーゲージが示す満充電までの残り時間です。充電中で値が有効な場合にのみ表示します。",
+      "ko": "시스템 배터리 게이지가 현재 제시하는 완충까지의 남은 시간입니다. 충전 중이고 값이 유효할 때만 표시합니다.",
+      "de": "Die aktuelle Systemschätzung der verbleibenden Minuten bis zur Vollladung. Sie erscheint nur beim Laden und mit gültigem Messwert.",
+      "es": "Estimación actual del sistema de los minutos restantes hasta la carga completa. Solo aparece durante la carga y con una lectura válida.",
+      "fr": "Estimation système actuelle des minutes restant avant la pleine charge. Elle s'affiche uniquement pendant la charge avec une valeur valide.",
+      "it": "Stima corrente del sistema dei minuti mancanti alla carica completa. Appare solo durante la carica e con una lettura valida.",
+      "pt": "Estimativa atual do sistema dos minutos restantes até a carga completa. Só aparece durante a carga e com uma leitura válida."
+    },
+    "p.help_source_time_to_full": {
+      "en": "The headline reads AvgTimeToFull directly. The line independently shows measured AppleRawCurrentCapacity changes; neither is calculated from the other.",
+      "zh-Hans": "主值直接读取 AvgTimeToFull；折线独立展示 AppleRawCurrentCapacity 的实测变化，两者不会互相推算。",
+      "zh-Hant": "主值直接讀取 AvgTimeToFull；折線獨立顯示 AppleRawCurrentCapacity 的實測變化，兩者不會互相推算。",
+      "ja": "主値は AvgTimeToFull を直接読み取ります。線は AppleRawCurrentCapacity の実測変化を別に示し、相互に算出しません。",
+      "ko": "기본 값은 AvgTimeToFull을 직접 읽습니다. 선은 AppleRawCurrentCapacity 실측 변화를 별도로 보여 주며 서로 계산하지 않습니다.",
+      "de": "Der Hauptwert liest AvgTimeToFull direkt. Die Linie zeigt unabhängig gemessene Änderungen von AppleRawCurrentCapacity; keiner wird aus dem anderen berechnet.",
+      "es": "El valor principal lee AvgTimeToFull directamente. La línea muestra aparte cambios medidos de AppleRawCurrentCapacity; ninguno se calcula a partir del otro.",
+      "fr": "La valeur principale lit directement AvgTimeToFull. La courbe montre séparément les variations mesurées d'AppleRawCurrentCapacity ; aucune n'est calculée depuis l'autre.",
+      "it": "Il valore principale legge direttamente AvgTimeToFull. La linea mostra separatamente le variazioni misurate di AppleRawCurrentCapacity; nessuno deriva dall'altro.",
+      "pt": "O valor principal lê AvgTimeToFull diretamente. A linha mostra separadamente as mudanças medidas de AppleRawCurrentCapacity; nenhum é calculado pelo outro."
+    },
+    "p.trend_note_charging_capacity": {
+      "en": "The line shows raw mAh capacity while external power is connected. Closed buckets update at the selected range; long sampling gaps remain broken.",
+      "zh-Hans": "折线展示接通电源期间的原始 mAh 容量变化；按所选时间档的封闭桶更新，较长采样缺口会断线。",
+      "zh-Hant": "折線顯示接通電源期間的原始 mAh 容量變化；按所選時間檔的封閉桶更新，較長取樣缺口會斷線。",
+      "ja": "線は電源接続中の生の mAh 容量変化を示します。選択した範囲の確定バケットで更新し、長い欠測は線を分断します。",
+      "ko": "선은 외부 전원 연결 중의 원시 mAh 용량 변화를 보여 줍니다. 선택한 범위의 닫힌 버킷으로 갱신되며 긴 수집 공백은 끊어집니다.",
+      "de": "Die Linie zeigt die rohe mAh-Kapazität bei angeschlossener Stromversorgung. Geschlossene Intervalle folgen dem gewählten Bereich; längere Lücken bleiben unterbrochen.",
+      "es": "La línea muestra la capacidad bruta en mAh con la alimentación conectada. Los intervalos cerrados siguen el rango elegido y los vacíos largos permanecen cortados.",
+      "fr": "La courbe montre la capacité brute en mAh lorsque l'alimentation est connectée. Les intervalles fermés suivent la plage choisie et les longues lacunes restent coupées.",
+      "it": "La linea mostra la capacità grezza in mAh con l'alimentazione collegata. Gli intervalli chiusi seguono l'intervallo scelto e i vuoti lunghi restano interrotti.",
+      "pt": "A linha mostra a capacidade bruta em mAh com a alimentação conectada. Os intervalos fechados seguem a faixa escolhida e lacunas longas permanecem interrompidas."
     },
     "p.discharge_rate_measured": {
       "en": "Measured over the recent capacity window",
@@ -979,6 +1117,111 @@
       "fr": "Chaque point est une vitesse mesurée sur environ cinq minutes et normalisée selon la capacité de pleine charge actuelle. Charge, recalibrage, veille et longues lacunes coupent la courbe.",
       "it": "Ogni punto è una velocità misurata per circa cinque minuti e normalizzata sulla capacità di carica completa attuale. Carica, ricalibrazione, stop e vuoti lunghi interrompono la linea.",
       "pt": "Cada ponto é uma velocidade medida por cerca de cinco minutos e normalizada pela capacidade de carga total atual. Carga, recalibração, repouso e lacunas longas interrompem a linha."
+    },
+    "momentum.conflict_short": {
+      "en": "Check data", "zh-Hans": "检查数据", "zh-Hant": "檢查資料", "ja": "データ確認", "ko": "데이터 확인", "de": "Daten prüfen", "es": "Revisar datos", "fr": "Vérifier", "it": "Verifica dati", "pt": "Verificar dados"
+    },
+    "momentum.syncing_short": {
+      "en": "Syncing", "zh-Hans": "同步中", "zh-Hant": "同步中", "ja": "同期中", "ko": "동기화 중", "de": "Synchronisiert", "es": "Sincronizando", "fr": "Synchronisation", "it": "Sincronizzazione", "pt": "Sincronizando"
+    },
+    "momentum.in_five_minutes": {
+      "en": "PROJECTED IN 5 MIN", "zh-Hans": "预计 5 分钟后", "zh-Hant": "預計 5 分鐘後", "ja": "5分後の予測", "ko": "5분 후 예상", "de": "IN 5 MIN PROGNOSTIZIERT", "es": "PREVISTO EN 5 MIN", "fr": "PRÉVU DANS 5 MIN", "it": "PREVISTO TRA 5 MIN", "pt": "PREVISTO EM 5 MIN"
+    },
+    "momentum.current_real": {
+      "en": "CURRENT · SYSTEM VALUE", "zh-Hans": "当前真实电量", "zh-Hant": "目前真實電量", "ja": "現在 · システム値", "ko": "현재 · 시스템 값", "de": "AKTUELL · SYSTEMWERT", "es": "ACTUAL · VALOR DEL SISTEMA", "fr": "ACTUEL · VALEUR SYSTÈME", "it": "ATTUALE · VALORE DI SISTEMA", "pt": "ATUAL · VALOR DO SISTEMA"
+    },
+    "momentum.projected": {
+      "en": "PROJECTED · 5 MIN", "zh-Hans": "预计 · 5 分钟后", "zh-Hant": "預計 · 5 分鐘後", "ja": "予測 · 5分後", "ko": "예상 · 5분 후", "de": "PROGNOSE · 5 MIN", "es": "PREVISTO · 5 MIN", "fr": "PRÉVU · 5 MIN", "it": "PREVISTO · 5 MIN", "pt": "PREVISTO · 5 MIN"
+    },
+    "momentum.replay": {
+      "en": "Replay", "zh-Hans": "再次播放", "zh-Hant": "再次播放", "ja": "もう一度", "ko": "다시 재생", "de": "Wiederholen", "es": "Repetir", "fr": "Rejouer", "it": "Ripeti", "pt": "Repetir"
+    },
+    "momentum.conflict": {
+      "en": "Charging evidence does not agree yet", "zh-Hans": "充电证据暂时不一致", "zh-Hant": "充電證據暫時不一致", "ja": "充電データがまだ一致していません", "ko": "충전 증거가 아직 일치하지 않습니다", "de": "Ladedaten stimmen noch nicht überein", "es": "Los datos de carga aún no coinciden", "fr": "Les données de charge ne concordent pas encore", "it": "I dati di carica non coincidono ancora", "pt": "Os dados de carga ainda não coincidem"
+    },
+    "momentum.syncing": {
+      "en": "Syncing a fresh battery frame", "zh-Hans": "正在同步新的电量帧", "zh-Hant": "正在同步新的電量幀", "ja": "新しいバッテリーフレームを同期中", "ko": "새 배터리 프레임 동기화 중", "de": "Neuer Batteriewert wird synchronisiert", "es": "Sincronizando una lectura nueva", "fr": "Synchronisation d’une nouvelle mesure", "it": "Sincronizzazione di una nuova lettura", "pt": "Sincronizando uma nova leitura"
+    },
+    "momentum.gain_measured": {
+      "en": "Stable pace: about +%.0f%% in 5 minutes", "zh-Hans": "稳定速度：5 分钟约 +%.0f%%", "zh-Hant": "穩定速度：5 分鐘約 +%.0f%%", "ja": "安定ペース：5分で約 +%.0f%%", "ko": "안정 속도: 5분에 약 +%.0f%%", "de": "Stabiles Tempo: etwa +%.0f%% in 5 Minuten", "es": "Ritmo estable: cerca de +%.0f%% en 5 minutos", "fr": "Rythme stable : environ +%.0f%% en 5 minutes", "it": "Velocità stabile: circa +%.0f%% in 5 minuti", "pt": "Ritmo estável: cerca de +%.0f%% em 5 minutos"
+    },
+    "momentum.gain_estimated": {
+      "en": "Estimated pace: about +%.0f%% in 5 minutes", "zh-Hans": "估算速度：5 分钟约 +%.0f%%", "zh-Hant": "估算速度：5 分鐘約 +%.0f%%", "ja": "推定ペース：5分で約 +%.0f%%", "ko": "추정 속도: 5분에 약 +%.0f%%", "de": "Geschätztes Tempo: etwa +%.0f%% in 5 Minuten", "es": "Ritmo estimado: cerca de +%.0f%% en 5 minutos", "fr": "Rythme estimé : environ +%.0f%% en 5 minutes", "it": "Velocità stimata: circa +%.0f%% in 5 minuti", "pt": "Ritmo estimado: cerca de +%.0f%% em 5 minutos"
+    },
+    "momentum.conflict_detail": {
+      "en": "The current estimate is preserved, but no speed is projected until fresh sources agree.", "zh-Hans": "保留当前估算值；新鲜数据源一致前不预测速度。", "zh-Hant": "保留目前估算值；新鮮資料來源一致前不預測速度。", "ja": "現在の推定値は保持しますが、新しいデータが一致するまで速度は予測しません。", "ko": "현재 추정값은 유지하지만 새 데이터가 일치할 때까지 속도를 예상하지 않습니다.", "de": "Der aktuelle Schätzwert bleibt sichtbar; eine Prognose erscheint erst bei übereinstimmenden frischen Quellen.", "es": "Se conserva la estimación actual, pero no se proyecta velocidad hasta que coincidan los datos nuevos.", "fr": "L’estimation actuelle reste visible, mais aucune vitesse n’est prévue avant l’accord des données récentes.", "it": "La stima attuale resta visibile, ma la velocità non viene prevista finché i nuovi dati non concordano.", "pt": "A estimativa atual permanece visível, mas nenhuma velocidade é prevista até os dados recentes coincidirem."
+    },
+    "momentum.syncing_detail": {
+      "en": "The real charge level stays fixed while BatteryMonitor waits for the first positive Gauge frame in this connection.", "zh-Hans": "真实电量保持不变；正在等待本次连接的首个正向 Gauge 帧。", "zh-Hant": "真實電量保持不變；正在等待本次連接的首個正向 Gauge 幀。", "ja": "実際の充電量は固定表示のまま、この接続で最初の正方向 Gauge フレームを待ちます。", "ko": "실제 충전량은 그대로 표시하며 이번 연결의 첫 양의 Gauge 프레임을 기다립니다.", "de": "Der echte Ladestand bleibt unverändert, während auf den ersten positiven Gauge-Frame dieser Verbindung gewartet wird.", "es": "El nivel real no cambia mientras se espera el primer fotograma Gauge positivo de esta conexión.", "fr": "Le niveau réel reste inchangé pendant l’attente de la première trame Gauge positive de cette connexion.", "it": "Il livello reale resta invariato mentre si attende il primo frame Gauge positivo della connessione.", "pt": "O nível real permanece fixo enquanto se aguarda o primeiro quadro Gauge positivo desta conexão."
+    },
+    "momentum.measured_detail": {
+      "en": "Calibrated from {seconds} seconds of real capacity change; the projected number has been corrected smoothly.", "zh-Hans": "已按 {seconds} 秒真实容量变化校准；预计数字已平滑修正。", "zh-Hant": "已按 {seconds} 秒真實容量變化校準；預計數字已平滑修正。", "ja": "{seconds}秒間の実容量変化で補正済み。予測値を滑らかに修正しました。", "ko": "{seconds}초의 실제 용량 변화로 보정했으며 예상 값을 부드럽게 수정했습니다.", "de": "Mit {seconds} Sekunden realer Kapazitätsänderung kalibriert; die Prognose wurde sanft korrigiert.", "es": "Calibrado con {seconds} segundos de cambio real de capacidad; la previsión se corrigió suavemente.", "fr": "Calibré sur {seconds} secondes de variation réelle ; la prévision a été corrigée en douceur.", "it": "Calibrato su {seconds} secondi di variazione reale; la previsione è stata corretta gradualmente.", "pt": "Calibrado com {seconds} segundos de variação real; a previsão foi corrigida suavemente."
+    },
+    "momentum.estimated_detail": {
+      "en": "Estimated from the fresh charging current and current full-charge capacity; it will switch to a stable value after enough Gauge time.", "zh-Hans": "按新鲜充电电流和当前满充容量估算；Gauge 窗口足够后会切换为稳定值。", "zh-Hant": "按新鮮充電電流和目前滿充容量估算；Gauge 視窗足夠後會切換為穩定值。", "ja": "新しい充電電流と現在の満充電容量から推定し、Gauge 時間が十分になると安定値へ切り替わります。", "ko": "새 충전 전류와 현재 완전 충전 용량으로 추정하며 Gauge 시간이 충분해지면 안정값으로 전환합니다.", "de": "Aus frischem Ladestrom und aktueller Vollladekapazität geschätzt; nach genügend Gauge-Zeit folgt ein stabiler Wert.", "es": "Estimado con la corriente reciente y la capacidad de carga completa actual; pasará a un valor estable con suficiente tiempo Gauge.", "fr": "Estimé à partir du courant récent et de la capacité actuelle ; une valeur stable prendra le relais après assez de temps Gauge.", "it": "Stimato dalla corrente recente e dalla capacità attuale; passerà a un valore stabile dopo un intervallo Gauge sufficiente.", "pt": "Estimado pela corrente recente e capacidade atual; mudará para um valor estável após tempo Gauge suficiente."
+    },
+    "momentum.benchmark_insufficient": {
+      "en": "Not enough same-model reference users yet — ranking remains locked", "zh-Hans": "同机型参考用户不足，排名尚未解锁", "zh-Hant": "同機型參考使用者不足，排名尚未解鎖", "ja": "同一モデルの参考ユーザーが不足しているため、順位は未解放です", "ko": "동일 모델 참고 사용자가 부족해 순위가 아직 잠겨 있습니다", "de": "Noch zu wenige Referenznutzer desselben Modells – Rang bleibt gesperrt", "es": "Aún no hay suficientes usuarios del mismo modelo; clasificación bloqueada", "fr": "Pas encore assez d’utilisateurs du même modèle — classement verrouillé", "it": "Utenti dello stesso modello ancora insufficienti: classifica bloccata", "pt": "Ainda não há usuários suficientes do mesmo modelo; ranking bloqueado"
+    },
+    "momentum.benchmark_locked": {
+      "en": "Same-model ranking unlocks after the stable pace is ready", "zh-Hans": "稳定速度完成后解锁同机型排名", "zh-Hant": "穩定速度完成後解鎖同機型排名", "ja": "安定ペースが整うと同一モデル順位を表示します", "ko": "안정 속도가 준비되면 동일 모델 순위가 열립니다", "de": "Der Rang für dasselbe Modell wird nach dem stabilen Tempo freigeschaltet", "es": "La clasificación del mismo modelo se desbloquea cuando el ritmo es estable", "fr": "Le classement du même modèle se débloque quand le rythme est stable", "it": "La classifica dello stesso modello si sblocca quando la velocità è stabile", "pt": "O ranking do mesmo modelo é liberado quando o ritmo fica estável"
+    },
+    "momentum.benchmark_below": {
+      "en": "This pace is below the common range; charge stage or computer load may be limiting it", "zh-Hans": "当前低于常见区间；充电阶段或电脑负载可能正在限速", "zh-Hant": "目前低於常見區間；充電階段或電腦負載可能正在限速", "ja": "一般的な範囲を下回っています。充電段階や負荷が速度を抑えている可能性があります", "ko": "일반 범위보다 낮으며 충전 단계나 컴퓨터 부하가 속도를 제한할 수 있습니다", "de": "Unter dem üblichen Bereich; Ladephase oder Rechnerlast können begrenzen", "es": "Por debajo del rango habitual; la fase de carga o la carga del equipo pueden limitar", "fr": "Sous la plage habituelle ; la phase de charge ou la charge du système peut limiter", "it": "Sotto l’intervallo comune; fase di carica o carico del computer possono limitare", "pt": "Abaixo da faixa comum; a fase de carga ou a carga do computador pode limitar"
+    },
+    "momentum.benchmark_common": {
+      "en": "Within the common range for the same model, charge stage and load", "zh-Hans": "处于同机型、同充电阶段和负载的常见区间", "zh-Hant": "處於同機型、同充電階段和負載的常見區間", "ja": "同一モデル・充電段階・負荷の一般的な範囲内です", "ko": "동일 모델·충전 단계·부하의 일반 범위입니다", "de": "Im üblichen Bereich für dasselbe Modell, dieselbe Ladephase und Last", "es": "En el rango habitual para el mismo modelo, fase de carga y carga del sistema", "fr": "Dans la plage habituelle pour le même modèle, la même phase et la même charge", "it": "Nell’intervallo comune per stesso modello, fase e carico", "pt": "Na faixa comum para o mesmo modelo, fase e carga"
+    },
+    "momentum.benchmark_exceeded": {
+      "en": "Faster than about %d%% of comparable reference users", "zh-Hans": "超过同机型同阶段约 %d%% 的参考用户", "zh-Hant": "超過同機型同階段約 %d%% 的參考使用者", "ja": "同条件の参考ユーザーの約%d%%を上回ります", "ko": "비슷한 참고 사용자 중 약 %d%%보다 빠릅니다", "de": "Schneller als etwa %d%% vergleichbare Referenznutzer", "es": "Más rápido que cerca del %d%% de usuarios comparables", "fr": "Plus rapide qu’environ %d%% des utilisateurs comparables", "it": "Più veloce di circa il %d%% degli utenti comparabili", "pt": "Mais rápido que cerca de %d%% dos usuários comparáveis"
+    },
+    "momentum.benchmark_top_five": {
+      "en": "Top 5%% among comparable same-model reference users", "zh-Hans": "进入同机型同阶段参考用户前 5%%", "zh-Hant": "進入同機型同階段參考使用者前 5%%", "ja": "同条件の参考ユーザーで上位5%%", "ko": "비슷한 동일 모델 참고 사용자 중 상위 5%%", "de": "Top 5%% unter vergleichbaren Referenznutzern", "es": "En el 5%% superior entre usuarios comparables", "fr": "Dans les 5%% les plus rapides des utilisateurs comparables", "it": "Nel 5%% superiore tra gli utenti comparabili", "pt": "Entre os 5%% mais rápidos dos usuários comparáveis"
+    },
+    "momentum.a11y_projection": {
+      "en": "Current real charge %d%%; projected charge in five minutes %d%%", "zh-Hans": "当前真实电量 %d%%；预计五分钟后 %d%%", "zh-Hant": "目前真實電量 %d%%；預計五分鐘後 %d%%", "ja": "現在の実充電量%d%%、5分後の予測%d%%", "ko": "현재 실제 충전량 %d%%, 5분 후 예상 %d%%", "de": "Aktueller echter Ladestand %d%%; Prognose in fünf Minuten %d%%", "es": "Carga real actual %d%%; carga prevista en cinco minutos %d%%", "fr": "Charge réelle actuelle %d%% ; charge prévue dans cinq minutes %d%%", "it": "Carica reale attuale %d%%; prevista tra cinque minuti %d%%", "pt": "Carga real atual %d%%; prevista em cinco minutos %d%%"
+    },
+    "momentum.speed_demo": {
+      "en": "FITTED CHARGE · STOPWATCH", "zh-Hans": "拟合电量 · 读秒", "zh-Hant": "擬合電量 · 計時", "ja": "近似充電量 · ストップウォッチ", "ko": "맞춤 충전량 · 스톱워치", "de": "ANGEPASSTE LADUNG · STOPPUHR", "es": "CARGA AJUSTADA · CRONÓMETRO", "fr": "CHARGE AJUSTÉE · CHRONO", "it": "CARICA ADATTATA · CRONOMETRO", "pt": "CARGA AJUSTADA · CRONÔMETRO"
+    },
+    "momentum.live_speed": {
+      "en": "CURRENT PACE", "zh-Hans": "当前充电速度", "zh-Hant": "目前充電速度", "ja": "現在の充電速度", "ko": "현재 충전 속도", "de": "AKTUELLES TEMPO", "es": "RITMO ACTUAL", "fr": "RYTHME ACTUEL", "it": "RITMO ATTUALE", "pt": "RITMO ATUAL"
+    },
+    "momentum.observed_power": {
+      "en": "CURRENT ESTIMATED POWER", "zh-Hans": "当前功率估算值", "zh-Hant": "目前功率估算值", "ja": "現在の推定電力", "ko": "현재 추정 전력", "de": "AKTUELLER SCHÄTZWERT", "es": "POTENCIA ESTIMADA ACTUAL", "fr": "PUISSANCE ESTIMÉE", "it": "POTENZA STIMATA", "pt": "POTÊNCIA ESTIMADA"
+    },
+    "momentum.observed_power_note": {
+      "en": "Estimated from fresh voltage × current; historical tests usually differed by 10–20%% from the stable two-minute net average.", "zh-Hans": "根据新鲜电压 × 电流估算；历史测试中通常与近 2 分钟稳定净平均相差 10–20%%。", "zh-Hant": "根據新鮮電壓 × 電流估算；歷史測試中通常與近 2 分鐘穩定淨平均相差 10–20%%。", "ja": "新しい電圧×電流による推定値です。過去のテストでは約2分の安定した正味平均と通常10～20%%異なりました。", "ko": "새 전압×전류로 계산한 추정값이며 과거 테스트에서는 약 2분 안정 순평균과 보통 10–20%% 차이가 났습니다.", "de": "Aus aktueller Spannung × Strom geschätzt; in bisherigen Tests meist 10–20%% Abweichung vom stabilen Zwei-Minuten-Netto-Mittel.", "es": "Estimado con voltaje × corriente recientes; en pruebas históricas solía diferir un 10–20%% del promedio neto estable de dos minutos.", "fr": "Estimation à partir de la tension × courant récents ; les tests historiques différaient généralement de 10 à 20%% de la moyenne nette stable sur deux minutes.", "it": "Stima da tensione × corrente recenti; nei test storici differiva in genere del 10–20%% dalla media netta stabile su due minuti.", "pt": "Estimado a partir de tensão × corrente recentes; nos testes históricos diferiu geralmente 10–20%% da média líquida estável de dois minutos."
+    },
+    "momentum.restart_stopwatch": {
+      "en": "Restart", "zh-Hans": "重新计时", "zh-Hant": "重新計時", "ja": "再スタート", "ko": "다시 시작", "de": "Neu starten", "es": "Reiniciar", "fr": "Recommencer", "it": "Riavvia", "pt": "Reiniciar"
+    },
+    "momentum.speed_per_second": {
+      "en": "About +%.3f%% per second", "zh-Hans": "每秒约 +%.3f%%", "zh-Hant": "每秒約 +%.3f%%", "ja": "1秒あたり約 +%.3f%%", "ko": "초당 약 +%.3f%%", "de": "Etwa +%.3f%% pro Sekunde", "es": "Aproximadamente +%.3f%% por segundo", "fr": "Environ +%.3f%% par seconde", "it": "Circa +%.3f%% al secondo", "pt": "Cerca de +%.3f%% por segundo"
+    },
+    "momentum.speed_and_gain": {
+      "en": "Charging pace %.2f%%/min · +%.3f%%/s", "zh-Hans": "充电速度 %.2f%%/分钟 · 每秒 +%.3f%%", "zh-Hant": "充電速度 %.2f%%/分鐘 · 每秒 +%.3f%%", "ja": "充電速度 %.2f%%/分 · +%.3f%%/秒", "ko": "충전 속도 %.2f%%/분 · +%.3f%%/초", "de": "Ladetempo %.2f%%/min · +%.3f%%/s", "es": "Ritmo de carga %.2f%%/min · +%.3f%%/s", "fr": "Rythme de charge %.2f%%/min · +%.3f%%/s", "it": "Velocità di carica %.2f%%/min · +%.3f%%/s", "pt": "Ritmo de carga %.2f%%/min · +%.3f%%/s"
+    },
+    "momentum.measured_speed_detail": {
+      "en": "Calibrated from {seconds} seconds of real capacity change. Decimal movement fills skipped integer states; the real charge remains the system value.", "zh-Hans": "已按 {seconds} 秒真实容量变化校准。小数动画补齐跳过的整数状态；真实电量仍以系统值为准。", "zh-Hant": "已按 {seconds} 秒真實容量變化校準。小數動畫補齊跳過的整數狀態；真實電量仍以系統值為準。", "ja": "{seconds}秒間の実容量変化で補正済みです。小数アニメーションが飛ばされた整数値を補い、実充電量はシステム値のままです。", "ko": "{seconds}초의 실제 용량 변화로 보정했습니다. 소수 애니메이션은 건너뛴 정수 단계를 채우며 실제 충전량은 시스템 값입니다.", "de": "Mit {seconds} Sekunden realer Kapazitätsänderung kalibriert. Dezimalbewegungen füllen übersprungene Ganzzahlen; der echte Ladestand bleibt der Systemwert.", "es": "Calibrado con {seconds} segundos de cambio real. Los decimales rellenan estados enteros omitidos; la carga real sigue siendo el valor del sistema.", "fr": "Calibré sur {seconds} secondes de variation réelle. Les décimales comblent les valeurs entières sautées ; la charge réelle reste celle du système.", "it": "Calibrato su {seconds} secondi di variazione reale. I decimali colmano gli stati interi saltati; la carica reale resta il valore di sistema.", "pt": "Calibrado com {seconds} segundos de variação real. Os decimais preenchem estados inteiros ignorados; a carga real continua sendo o valor do sistema."
+    },
+    "momentum.historical_fit_detail": {
+      "en": "Estimated from this computer’s stable history at a similar charge level and the same adapter rating; a two-minute live window will recalibrate it.", "zh-Hans": "按本机相近电量、同适配器功率的历史稳定速度估算；近 2 分钟实时窗口完成后会重新校准。", "zh-Hant": "按本機相近電量、同適配器功率的歷史穩定速度估算；近 2 分鐘即時視窗完成後會重新校準。", "ja": "このコンピュータの近い充電量・同じアダプタ定格での安定した履歴から推定し、約2分のライブ区間後に再補正します。", "ko": "이 컴퓨터의 비슷한 충전량과 동일 어댑터 정격에서 안정된 이력으로 추정하며 약 2분의 실시간 구간 후 다시 보정합니다.", "de": "Aus stabilen Verläufen dieses Computers bei ähnlichem Ladestand und gleicher Adapterleistung geschätzt; nach etwa zwei Minuten wird live kalibriert.", "es": "Estimado con el historial estable de este equipo a una carga similar y la misma potencia de adaptador; se recalibra tras unos dos minutos.", "fr": "Estimé à partir de l’historique stable de cet ordinateur à charge similaire et même puissance d’adaptateur ; recalibrage après environ deux minutes.", "it": "Stimato dalla cronologia stabile di questo computer con carica simile e stessa potenza dell’alimentatore; ricalibrazione dopo circa due minuti.", "pt": "Estimado pelo histórico estável deste computador com carga semelhante e mesma potência do adaptador; recalibra após cerca de dois minutos."
+    },
+    "momentum.adapter_fit_detail": {
+      "en": "No comparable local history yet. A conservative adapter-rating and charge-level estimate starts the motion immediately; a stable value will replace it after about two minutes.", "zh-Hans": "暂无可比历史；先按适配器功率和当前电量给出保守估算，近 2 分钟窗口完成后由稳定值替换。", "zh-Hant": "暫無可比歷史；先按適配器功率和目前電量給出保守估算，近 2 分鐘視窗完成後由穩定值取代。", "ja": "比較可能な履歴がないため、アダプタ定格と現在の充電量から保守的に推定し、約2分後に安定値へ置き換えます。", "ko": "비교 가능한 이력이 없어 어댑터 정격과 현재 충전량으로 보수적으로 추정하며 약 2분 후 안정값으로 교체합니다.", "de": "Noch kein vergleichbarer Verlauf. Eine konservative Schätzung aus Adapterleistung und Ladestand startet sofort und wird nach etwa zwei Minuten durch einen stabilen Wert ersetzt.", "es": "Aún no hay historial comparable. Una estimación conservadora de potencia y carga inicia el movimiento y se sustituye por un valor estable tras unos dos minutos.", "fr": "Pas encore d’historique comparable. Une estimation prudente basée sur la puissance et la charge démarre aussitôt, puis est remplacée par une valeur stable après environ deux minutes.", "it": "Non c’è ancora una cronologia comparabile. Una stima prudente basata su potenza e carica avvia subito il movimento e viene sostituita da un valore stabile dopo circa due minuti.", "pt": "Ainda não há histórico comparável. Uma estimativa conservadora de potência e carga inicia o movimento e é substituída por um valor estável após cerca de dois minutos."
+    },
+    "momentum.current_fit_detail": {
+      "en": "Estimated from the fresh battery charging current and current full-charge capacity; the two-minute capacity window will replace it with a stable value.", "zh-Hans": "按新鲜电池充电电流和当前满充容量估算；近 2 分钟容量窗口完成后会替换为稳定值。", "zh-Hant": "按新鮮電池充電電流和目前滿充容量估算；近 2 分鐘容量視窗完成後會替換為穩定值。", "ja": "新しい充電電流と現在の満充電容量から推定し、約2分の容量区間後に安定値へ切り替えます。", "ko": "새 배터리 충전 전류와 현재 완전 충전 용량으로 추정하며 약 2분 용량 구간 후 안정값으로 교체합니다.", "de": "Aus frischem Batterieladestrom und aktueller Vollladekapazität geschätzt; nach etwa zwei Minuten folgt ein stabiler Wert.", "es": "Estimado con la corriente reciente y la capacidad completa actual; un valor estable lo sustituye tras unos dos minutos.", "fr": "Estimé à partir du courant récent et de la capacité pleine actuelle ; une valeur stable le remplace après environ deux minutes.", "it": "Stimato dalla corrente recente e dalla capacità piena attuale; un valore stabile lo sostituisce dopo circa due minuti.", "pt": "Estimado pela corrente recente e capacidade total atual; um valor estável o substitui após cerca de dois minutos."
+    },
+    "momentum.balance_fit_detail": {
+      "en": "Estimated from qualified input power minus qualified computer load; the two-minute capacity window will replace it with a stable value.", "zh-Hans": "按合格输入功率减去合格系统负载估算；近 2 分钟容量窗口完成后会替换为稳定值。", "zh-Hant": "按合格輸入功率減去合格系統負載估算；近 2 分鐘容量視窗完成後會替換為穩定值。", "ja": "確認済み入力電力から確認済みシステム負荷を引いて推定し、約2分の容量区間後に安定値へ切り替えます。", "ko": "검증된 입력 전력에서 검증된 시스템 부하를 빼서 추정하며 약 2분 용량 구간 후 안정값으로 교체합니다.", "de": "Aus qualifizierter Eingangsleistung minus qualifizierter Rechnerlast geschätzt; nach etwa zwei Minuten folgt ein stabiler Wert.", "es": "Estimado con la entrada validada menos la carga validada del equipo; un valor estable lo sustituye tras unos dos minutos.", "fr": "Estimé à partir de l’entrée qualifiée moins la charge système qualifiée ; une valeur stable le remplace après environ deux minutes.", "it": "Stimato dall’ingresso qualificato meno il carico qualificato del computer; un valore stabile lo sostituisce dopo circa due minuti.", "pt": "Estimado pela entrada qualificada menos a carga qualificada do computador; um valor estável o substitui após cerca de dois minutos."
+    },
+    "momentum.a11y_speed_demo": {
+      "en": "Charging pace demonstration starts at the real charge %d%% and moves continuously at %.3f percentage points per second", "zh-Hans": "充电速度演示从真实电量 %d%% 开始，以每秒 %.3f 个百分点连续变化", "zh-Hant": "充電速度演示從真實電量 %d%% 開始，以每秒 %.3f 個百分點連續變化", "ja": "充電速度デモは実充電量%d%%から始まり、1秒あたり%.3fポイントで連続変化します", "ko": "충전 속도 데모는 실제 충전량 %d%%에서 시작해 초당 %.3f퍼센트포인트로 연속 변화합니다", "de": "Die Ladetempo-Demo startet beim echten Ladestand %d%% und bewegt sich kontinuierlich mit %.3f Prozentpunkten pro Sekunde", "es": "La demostración empieza en la carga real %d%% y avanza de forma continua a %.3f puntos porcentuales por segundo", "fr": "La démonstration part de la charge réelle %d%% et progresse en continu à %.3f point de pourcentage par seconde", "it": "La demo parte dalla carica reale %d%% e avanza continuamente di %.3f punti percentuali al secondo", "pt": "A demonstração começa na carga real %d%% e avança continuamente a %.3f pontos percentuais por segundo"
+    },
+    "momentum.a11y_stopwatch": {
+      "en": "System charge %d%%; stopwatch estimate %.3f%%; estimated increase %.3f percentage points per second", "zh-Hans": "系统真实电量 %d%%；读秒预计 %.3f%%；预计每秒增加 %.3f 个百分点", "zh-Hant": "系統真實電量 %d%%；計時預計 %.3f%%；預計每秒增加 %.3f 個百分點", "ja": "システム充電量%d%%、ストップウォッチ推定%.3f%%、1秒あたり推定%.3fポイント増加", "ko": "시스템 실제 충전량 %d%%, 스톱워치 예상 %.3f%%, 초당 예상 %.3f퍼센트포인트 증가", "de": "Systemladestand %d%%; Stoppuhr-Schätzung %.3f%%; geschätzt %.3f Prozentpunkte pro Sekunde", "es": "Carga real del sistema %d%%; estimación del cronómetro %.3f%%; aumento estimado de %.3f puntos por segundo", "fr": "Charge système réelle %d%% ; estimation chrono %.3f%% ; hausse estimée de %.3f point par seconde", "it": "Carica reale di sistema %d%%; stima cronometro %.3f%%; aumento stimato di %.3f punti al secondo", "pt": "Carga real do sistema %d%%; estimativa do cronômetro %.3f%%; aumento estimado de %.3f pontos por segundo"
     }
   }
 }

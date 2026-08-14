@@ -217,12 +217,9 @@ private enum MetricRawFieldExplanation {
 
 /// Builds the one-line "read at / how often" caption under each raw field.
 enum MetricFieldFreshness {
-    /// How often AppleSmartBattery itself publishes new measurements. Measured,
-    /// not assumed: across two 5-minute `ioreg` runs (300 samples, on AC and on
-    /// battery) every changing field moved on a 58-60 s beat, and `UpdateTime`
-    /// advanced by exactly 60 s each cycle. Our own poll is 6x faster than this,
-    /// so quoting `BatteryService.liveRefreshInterval` here would overstate how
-    /// fresh the numbers can be.
+    /// Nominal AppleSmartBattery publish interval. `UpdateTime` may advance
+    /// earlier around a topology event, so the one-second probe always wins over
+    /// this display estimate when a real frame appears.
     static let gaugeRefreshSeconds = 60
 
     /// The countdown line on its own, for surfaces that show a live value outside
@@ -302,11 +299,9 @@ enum MetricFieldFreshness {
     /// Seconds until the number on screen actually changes — not until the gauge
     /// publishes.
     ///
-    /// Those are two different moments and the gap was visible: the countdown ran
-    /// to zero and the row sat on the old value for another ten seconds. The
-    /// gauge publishes at `UpdateTime + 60`, but we only read the registry on our
-    /// own timer, so the new value appears at the first poll at or after that
-    /// instant. Projecting onto our poll grid makes zero mean zero.
+    /// Gauge publication and on-screen visibility are different moments. The
+    /// one-second `UpdateTime` probe bounds the discovery delay without running
+    /// the complete collector every second.
     ///
     /// Without a poll timestamp (older call sites) this degrades to the publish
     /// time, which is the previous behaviour.
@@ -317,7 +312,7 @@ enum MetricFieldFreshness {
         let period = read.interval ?? TimeInterval(gaugeRefreshSeconds)
         let nextPublish = read.at.addingTimeInterval(period)
         var nextVisible = nextPublish
-        let poll = BatteryService.liveRefreshInterval
+        let poll = BatteryService.powerSourceProbeInterval
         if let polledAt = read.polledAt, poll > 0 {
             let untilPublish = nextPublish.timeIntervalSince(polledAt)
             if untilPublish > 0 {

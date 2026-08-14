@@ -35,10 +35,44 @@ enum TelemetryHistoryArchive {
                 adapterRatedPower: sample.adapterRatedPower,
                 adapterDescription: sample.adapterDescription,
                 adapterOutputPower: sample.adapterOutputPower,
+                batteryPower: sample.batteryPower,
                 chargingPower: sample.chargingPower,
                 cycleCount: sample.cycleCount,
                 healthPercent: sample.healthPercent,
-                sampleCount: sample.sampleCount
+                sampleCount: sample.sampleCount,
+                powerEpochID: sample.powerEpochID,
+                connectionPhase: sample.connectionPhase,
+                connectionConfidence: sample.connectionConfidence,
+                batteryFlowState: sample.batteryFlowState,
+                batteryFlowPhase: sample.batteryFlowPhase,
+                batteryFlowConfidence: sample.batteryFlowConfidence,
+                supplyState: sample.supplyState,
+                supplyConfidence: sample.supplyConfidence,
+                gaugeFrameAt: sample.gaugeFrameAt,
+                rawMaxCapacity: sample.rawMaxCapacity,
+                appleRawBatteryVoltage: sample.appleRawBatteryVoltage,
+                instantAmperage: sample.instantAmperage,
+                systemVoltageIn: sample.systemVoltageIn,
+                systemCurrentIn: sample.systemCurrentIn,
+                systemLoad: sample.systemLoad,
+                observedAdapterInputPower: sample.observedAdapterInputPower,
+                observedChargingPower: sample.observedChargingPower,
+                systemPowerQuality: sample.systemPowerQuality,
+                adapterInputQuality: sample.adapterInputQuality,
+                batteryPowerQuality: sample.batteryPowerQuality,
+                chargingPowerQuality: sample.chargingPowerQuality,
+                systemPowerOrigin: sample.systemPowerOrigin,
+                adapterInputOrigin: sample.adapterInputOrigin,
+                batteryPowerOrigin: sample.batteryPowerOrigin,
+                chargingPowerOrigin: sample.chargingPowerOrigin,
+                measurementStage: sample.measurementStage,
+                measurementConnectionStartedAt: sample.measurementConnectionStartedAt,
+                measurementBaselineGaugeAt: sample.measurementBaselineGaugeAt,
+                measurementDirectionFrames: sample.measurementDirectionFrames,
+                measurementVerifiedSpan: sample.measurementVerifiedSpan,
+                measurementTargetSpan: sample.measurementTargetSpan,
+                measurementExpectedCompletionAt: sample.measurementExpectedCompletionAt,
+                measurementGaugeFresh: sample.measurementGaugeFresh
             ))
         }
         return result
@@ -88,6 +122,13 @@ enum TelemetryHistoryArchive {
         func optionalIntegerMean(_ old: Int?, _ new: Int?) -> Int? {
             optionalMean(old.map(Double.init), new.map(Double.init)).map { Int($0.rounded()) }
         }
+        func conservativeQuality(
+            _ old: PowerValueQuality?,
+            _ new: PowerValueQuality?
+        ) -> PowerValueQuality? {
+            guard let old, let new else { return old ?? new }
+            return old == .stable && new == .stable ? .stable : .estimated
+        }
 
         return RealtimeDataPoint(
             timestamp: timestamp,
@@ -96,9 +137,21 @@ enum TelemetryHistoryArchive {
             power: mean(aggregate.power, sample.power),
             temperature: mean(aggregate.temperature, sample.temperature),
             percent: Int(mean(Double(aggregate.percent), Double(sample.percent)).rounded()),
-            inputPower: optionalMean(aggregate.inputPower, sample.inputPower),
-            adapterVoltage: optionalMean(aggregate.adapterVoltage, sample.adapterVoltage),
-            adapterCurrent: optionalMean(aggregate.adapterCurrent, sample.adapterCurrent),
+            inputPower: sample.isOnAC
+                ? sample.inputPower.flatMap {
+                    optionalMean(aggregate.isOnAC ? aggregate.inputPower : nil, $0)
+                }
+                : nil,
+            adapterVoltage: sample.isOnAC
+                ? sample.adapterVoltage.flatMap {
+                    optionalMean(aggregate.isOnAC ? aggregate.adapterVoltage : nil, $0)
+                }
+                : nil,
+            adapterCurrent: sample.isOnAC
+                ? sample.adapterCurrent.flatMap {
+                    optionalMean(aggregate.isOnAC ? aggregate.adapterCurrent : nil, $0)
+                }
+                : nil,
             isOnAC: sample.isOnAC,
             rawCurrentCapacity: optionalIntegerMean(aggregate.rawCurrentCapacity, sample.rawCurrentCapacity),
             // Adapter identity is an event-driven state, not a measurement to
@@ -111,11 +164,80 @@ enum TelemetryHistoryArchive {
             adapterDescription: sample.isOnAC
                 ? (sample.adapterDescription ?? aggregate.adapterDescription)
                 : nil,
-            adapterOutputPower: optionalMean(aggregate.adapterOutputPower, sample.adapterOutputPower),
-            chargingPower: optionalMean(aggregate.chargingPower, sample.chargingPower),
+            // These values are state-scoped. A nil on the newest sample means
+            // “not currently valid”, never “carry the previous AC value”.
+            adapterOutputPower: sample.isOnAC
+                ? sample.adapterOutputPower.flatMap {
+                    optionalMean(aggregate.isOnAC ? aggregate.adapterOutputPower : nil, $0)
+                }
+                : nil,
+            batteryPower: optionalMean(aggregate.batteryPower, sample.batteryPower),
+            chargingPower: sample.isOnAC
+                ? sample.chargingPower.flatMap {
+                    optionalMean(aggregate.isOnAC ? aggregate.chargingPower : nil, $0)
+                }
+                : 0,
             cycleCount: optionalIntegerMean(aggregate.cycleCount, sample.cycleCount),
             healthPercent: optionalMean(aggregate.healthPercent, sample.healthPercent),
-            sampleCount: total
+            sampleCount: total,
+            powerEpochID: sample.powerEpochID,
+            connectionPhase: sample.connectionPhase,
+            connectionConfidence: sample.connectionConfidence,
+            batteryFlowState: sample.batteryFlowState,
+            batteryFlowPhase: sample.batteryFlowPhase,
+            batteryFlowConfidence: sample.batteryFlowConfidence,
+            supplyState: sample.supplyState,
+            supplyConfidence: sample.supplyConfidence,
+            gaugeFrameAt: sample.gaugeFrameAt,
+            rawMaxCapacity: sample.rawMaxCapacity,
+            appleRawBatteryVoltage: optionalMean(
+                aggregate.appleRawBatteryVoltage,
+                sample.appleRawBatteryVoltage
+            ),
+            instantAmperage: optionalMean(aggregate.instantAmperage, sample.instantAmperage),
+            systemVoltageIn: sample.isOnAC
+                ? sample.systemVoltageIn.flatMap {
+                    optionalMean(aggregate.isOnAC ? aggregate.systemVoltageIn : nil, $0)
+                }
+                : nil,
+            systemCurrentIn: sample.isOnAC
+                ? sample.systemCurrentIn.flatMap {
+                    optionalMean(aggregate.isOnAC ? aggregate.systemCurrentIn : nil, $0)
+                }
+                : nil,
+            systemLoad: optionalMean(aggregate.systemLoad, sample.systemLoad),
+            observedAdapterInputPower: sample.isOnAC
+                ? sample.observedAdapterInputPower.flatMap {
+                    optionalMean(aggregate.isOnAC ? aggregate.observedAdapterInputPower : nil, $0)
+                }
+                : nil,
+            observedChargingPower: sample.observedChargingPower,
+            systemPowerQuality: conservativeQuality(
+                aggregate.systemPowerQuality, sample.systemPowerQuality
+            ),
+            adapterInputQuality: sample.isOnAC ? conservativeQuality(
+                aggregate.isOnAC ? aggregate.adapterInputQuality : nil,
+                sample.adapterInputQuality
+            ) : nil,
+            batteryPowerQuality: conservativeQuality(
+                aggregate.batteryPowerQuality, sample.batteryPowerQuality
+            ),
+            chargingPowerQuality: sample.isOnAC ? conservativeQuality(
+                aggregate.isOnAC ? aggregate.chargingPowerQuality : nil,
+                sample.chargingPowerQuality
+            ) : .stable,
+            systemPowerOrigin: sample.systemPowerOrigin,
+            adapterInputOrigin: sample.isOnAC ? sample.adapterInputOrigin : nil,
+            batteryPowerOrigin: sample.batteryPowerOrigin,
+            chargingPowerOrigin: sample.chargingPowerOrigin,
+            measurementStage: sample.measurementStage,
+            measurementConnectionStartedAt: sample.measurementConnectionStartedAt,
+            measurementBaselineGaugeAt: sample.measurementBaselineGaugeAt,
+            measurementDirectionFrames: sample.measurementDirectionFrames,
+            measurementVerifiedSpan: sample.measurementVerifiedSpan,
+            measurementTargetSpan: sample.measurementTargetSpan,
+            measurementExpectedCompletionAt: sample.measurementExpectedCompletionAt,
+            measurementGaugeFresh: sample.measurementGaugeFresh
         )
     }
 }

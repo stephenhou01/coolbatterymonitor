@@ -196,6 +196,9 @@ struct PowerFlow: Equatable {
     enum Origin: Equatable {
         /// A signed battery current was available: every edge is grounded.
         case measured
+        /// Direction is known from topology and the wattage is explicitly a
+        /// short-lived estimate awaiting the stable Gauge window.
+        case estimated
         /// No current field at all. Total draw is still known, but which side is
         /// supplying it is not, so the battery edge is omitted rather than guessed.
         case partial
@@ -227,10 +230,18 @@ struct PowerFlow: Equatable {
     static let minimumMeaningfulWatts = 0.05
 
     static func resolve(_ s: DashboardMetricSnapshot) -> PowerFlow {
+        if s.data.powerAssessment?.connection.phase == .conflict {
+            return PowerFlow(
+                adapterToMac: nil, adapterToBattery: nil, batteryToMac: nil,
+                macConsumption: s.qualifiedCurrentPowerWatts.flatMap(positive),
+                adapterRatedWatts: nil, adapterConnectionState: .unknown,
+                origin: .partial
+            )
+        }
         let connectionState = s.data.powerConnectionResolution?.state
             ?? (s.data.isOnAC ? .connected : .disconnected)
         let ratedWatts = s.data.chargerWattage > 0 ? s.data.chargerWattage : nil
-        let load = max(0, s.currentPowerWatts)
+        let load = s.qualifiedCurrentPowerWatts.map { max(0, $0) }
 
         // Off the adapter there is exactly one thing that can be powering the
         // machine, and it is not a measurement question. Deriving this edge from
@@ -245,7 +256,7 @@ struct PowerFlow: Equatable {
                 adapterToMac: nil,
                 adapterToBattery: nil,
                 batteryToMac: nil,
-                macConsumption: positive(load),
+                macConsumption: load.flatMap(positive),
                 adapterRatedWatts: nil,
                 adapterConnectionState: .unknown,
                 origin: .partial
@@ -253,14 +264,37 @@ struct PowerFlow: Equatable {
         }
 
         guard connectionState == .connected else {
+            let quality = s.data.powerAssessment?.batteryPower.valueQuality
+                ?? s.currentPowerQuality
             return PowerFlow(
                 adapterToMac: nil,
                 adapterToBattery: nil,
-                batteryToMac: positive(load),
-                macConsumption: positive(load),
+                batteryToMac: load.flatMap(positive),
+                macConsumption: load.flatMap(positive),
                 adapterRatedWatts: nil,
                 adapterConnectionState: .disconnected,
-                origin: s.batteryPowerWatts == nil ? .partial : .measured
+                origin: quality == .estimated ? .estimated
+                    : (s.batteryPowerWatts == nil ? .partial : .measured)
+            )
+        }
+
+        // Connection can be known before the next distinct gauge frame, and a
+        // PD contract can be visibly unstable even while some fields retain
+        // plausible numbers. Keep the topology visible but do not animate an
+        // unconfirmed direction or label it with a settled wattage.
+        if let assessment = s.data.powerAssessment,
+           ((assessment.batteryFlow.phase != .stable
+                && assessment.batteryPower.valueQuality != .estimated)
+            || assessment.supply.phase == .unstable
+            || assessment.supply.phase == .conflict) {
+            return PowerFlow(
+                adapterToMac: nil,
+                adapterToBattery: nil,
+                batteryToMac: nil,
+                macConsumption: load.flatMap(positive),
+                adapterRatedWatts: ratedWatts,
+                adapterConnectionState: .connected,
+                origin: .partial
             )
         }
 
@@ -268,10 +302,10 @@ struct PowerFlow: Equatable {
             // Total draw is still real; the adapter must be covering it if one is
             // attached. The battery edge stays absent rather than assumed zero.
             return PowerFlow(
-                adapterToMac: positive(load),
+                adapterToMac: load.flatMap(positive),
                 adapterToBattery: nil,
                 batteryToMac: nil,
-                macConsumption: positive(load),
+                macConsumption: load.flatMap(positive),
                 adapterRatedWatts: ratedWatts,
                 adapterConnectionState: .connected,
                 origin: .partial
@@ -284,6 +318,13 @@ struct PowerFlow: Equatable {
         // be drawn supplying more than the machine consumes, and the two inbound
         // arrows would visibly fail to sum to the Mac's number.
         let charge = max(0, batteryWatts)
+        guard let load else {
+            return PowerFlow(
+                adapterToMac: nil, adapterToBattery: nil, batteryToMac: nil,
+                macConsumption: nil, adapterRatedWatts: ratedWatts,
+                adapterConnectionState: .connected, origin: .partial
+            )
+        }
         let discharge = min(max(0, -batteryWatts), load)
 
         return PowerFlow(
@@ -293,7 +334,8 @@ struct PowerFlow: Equatable {
             macConsumption: positive(load),
             adapterRatedWatts: ratedWatts,
             adapterConnectionState: .connected,
-            origin: .measured
+            origin: s.data.powerAssessment?.batteryPower.valueQuality == .estimated
+                ? .estimated : .measured
         )
     }
 

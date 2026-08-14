@@ -32,16 +32,38 @@ class BatteryService: ObservableObject {
     @Published private(set) var dischargeRateState: BatteryDischargeRateState = .collecting
     @Published private(set) var dischargeRateHistory: [BatteryDischargeRatePoint] = []
 
+    private struct PowerSourceProbe: Equatable {
+        let externalConnected: Bool
+        let gaugeUpdateTime: Date?
+        let readAt: Date
+    }
+
     private var timer: Timer?
+    private var probeTimer: Timer?
+    private var batteryProbeService: io_service_t = IO_OBJECT_NULL
+    private var lastProbe: PowerSourceProbe?
+    private var lastHandledGaugeUpdateTime: Date?
+    private var connectionChangedAt: Date?
+    private var transitionEstimateReady = true
+    private var transitionEstimateAppliedAt: Date?
+    private var lastFullRefreshAt: Date?
+    private var probeWasUnavailable = false
+    private var powerSourceRunLoopSource: CFRunLoopSource?
+    private var powerSourceRefreshWorkItem: DispatchWorkItem?
     private var terminationObserver: NSObjectProtocol?
-    /// Retains per-signal change times across ten-second polls. Recreating this
+    /// Retains per-signal change times across Gauge frames and transition probes. Recreating this
     /// inside `fetchData` would collapse every source back to the same poll time
     /// and make the freshness arbitration meaningless.
-    private var powerConnectionResolver = PowerConnectionResolver()
+    private var powerAssessmentResolver = PowerAssessmentResolver()
     /// Live power and process context refresh every ten seconds. Remaining-time
     /// history still applies RuntimeSample's 56-second de-duplication gate, so a
     /// faster UI poll never inflates the system-estimate sample count.
     static let liveRefreshInterval: TimeInterval = 10
+    static let powerSourceProbeInterval: TimeInterval = 1
+    static let connectionEstimateDelay: TimeInterval = 3
+    static let missingGaugeFallbackInterval: TimeInterval = 60
+    static let probeInterruptionThreshold: TimeInterval = 25
+    static let powerSourceProbeFieldNames = ["ExternalConnected", "UpdateTime"]
     private let refreshInterval = BatteryService.liveRefreshInterval
     private var lastKnownPercent: Int? = nil
     private var lastKnownPercentTime: Date? = nil
@@ -119,6 +141,9 @@ class BatteryService: ObservableObject {
 
     deinit {
         timer?.invalidate()
+        probeTimer?.invalidate()
+        removePowerSourceNotifications()
+        releaseBatteryProbeService()
         if let terminationObserver {
             NotificationCenter.default.removeObserver(terminationObserver)
         }
@@ -126,21 +151,24 @@ class BatteryService: ObservableObject {
 
     func startMonitoring() {
         timer?.invalidate()
+        probeTimer?.invalidate()
         loadCachedHistory()
         loadActiveChargingSession()
         loadSOCHistory()
         loadRuntimeHistory()
         loadRealtimeHistory()
         loadTelemetryArchive()
-        fetchData()
+        fetchData(recordHistorySample: true)
         guard isLiveRefreshEnabled else { return }
-        scheduleTimer()
+        installPowerSourceNotifications()
+        scheduleHistoryTimer()
+        scheduleProbeTimer()
     }
 
-    private func scheduleTimer() {
+    private func scheduleHistoryTimer() {
         timer?.invalidate()
         let t = Timer(timeInterval: refreshInterval, repeats: true) { [weak self] _ in
-            self?.fetchData()
+            self?.recordCachedRealtimeSample()
         }
         // Give macOS room to coalesce this wake-up with process sampling and
         // other system maintenance without changing the visible 10-second rate.
@@ -149,9 +177,24 @@ class BatteryService: ObservableObject {
         timer = t
     }
 
+    private func scheduleProbeTimer() {
+        probeTimer?.invalidate()
+        pollPowerSourceProbe()
+        let t = Timer(timeInterval: Self.powerSourceProbeInterval, repeats: true) { [weak self] _ in
+            self?.pollPowerSourceProbe()
+        }
+        t.tolerance = 0.1
+        RunLoop.main.add(t, forMode: .common)
+        probeTimer = t
+    }
+
     func stopMonitoring() {
         timer?.invalidate()
         timer = nil
+        probeTimer?.invalidate()
+        probeTimer = nil
+        removePowerSourceNotifications()
+        releaseBatteryProbeService()
         flushPersistentState()
     }
 
@@ -159,15 +202,222 @@ class BatteryService: ObservableObject {
         guard enabled != isLiveRefreshEnabled else { return }
         isLiveRefreshEnabled = enabled
         if enabled {
-            fetchData()
-            scheduleTimer()
+            fetchData(recordHistorySample: true)
+            installPowerSourceNotifications()
+            scheduleHistoryTimer()
+            scheduleProbeTimer()
         } else {
             stopMonitoring()
         }
     }
 
     /// Manual refresh remains available while automatic refresh is paused.
-    func refreshNow() { fetchData() }
+    func refreshNow() { fetchData(recordHistorySample: true) }
+
+    /// IOPowerSources publishes the connection event before the battery gauge's
+    /// minute-scale frame usually changes. The callback shares the same narrow
+    /// probe path as the one-second timer; it never turns a connection event into
+    /// an expensive full telemetry refresh by itself.
+    private func installPowerSourceNotifications() {
+        guard powerSourceRunLoopSource == nil else { return }
+        let callback: IOPowerSourceCallbackType = { context in
+            guard let context else { return }
+            let service = Unmanaged<BatteryService>
+                .fromOpaque(context)
+                .takeUnretainedValue()
+            service.schedulePowerSourceEventRefresh()
+        }
+        let context = Unmanaged.passUnretained(self).toOpaque()
+        guard let unmanagedSource = IOPSNotificationCreateRunLoopSource(callback, context) else {
+            return
+        }
+        let source = unmanagedSource.takeRetainedValue()
+        CFRunLoopAddSource(CFRunLoopGetMain(), source, .commonModes)
+        powerSourceRunLoopSource = source
+    }
+
+    private func removePowerSourceNotifications() {
+        powerSourceRefreshWorkItem?.cancel()
+        powerSourceRefreshWorkItem = nil
+        guard let source = powerSourceRunLoopSource else { return }
+        CFRunLoopRemoveSource(CFRunLoopGetMain(), source, .commonModes)
+        powerSourceRunLoopSource = nil
+    }
+
+    private func schedulePowerSourceEventRefresh() {
+        guard isLiveRefreshEnabled else { return }
+        powerSourceRefreshWorkItem?.cancel()
+        let item = DispatchWorkItem { [weak self] in
+            guard let self, self.isLiveRefreshEnabled else { return }
+            self.pollPowerSourceProbe()
+            self.powerSourceRefreshWorkItem = nil
+        }
+        powerSourceRefreshWorkItem = item
+        DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(250), execute: item)
+    }
+
+    // MARK: - One-Second Power Source Probe
+
+    private func pollPowerSourceProbe(now: Date = Date()) {
+        guard isLiveRefreshEnabled else { return }
+        guard let probe = readPowerSourceProbe(at: now) else {
+            probeWasUnavailable = true
+            powerAssessmentResolver.observeProbe(at: now)
+            if (lastFullRefreshAt.map({ now.timeIntervalSince($0) })
+                ?? Self.missingGaugeFallbackInterval) >= Self.missingGaugeFallbackInterval {
+                fetchData()
+            }
+            return
+        }
+
+        powerAssessmentResolver.observeProbe(at: probe.readAt)
+        let recovered = probeWasUnavailable
+        probeWasUnavailable = false
+        let previous = lastProbe
+        lastProbe = probe
+
+        if Self.probeRequiresRecoveryRefresh(
+            previousReadAt: previous?.readAt,
+            currentReadAt: probe.readAt,
+            recoveredFromFailure: recovered
+        ) {
+            fetchData()
+            return
+        }
+
+        if let previous, previous.externalConnected != probe.externalConnected {
+            connectionChangedAt = probe.readAt
+            transitionEstimateReady = false
+            transitionEstimateAppliedAt = nil
+            publishProbeTopology(probe)
+        }
+
+        if let gauge = probe.gaugeUpdateTime,
+           gauge != lastHandledGaugeUpdateTime {
+            lastHandledGaugeUpdateTime = gauge
+            fetchData()
+            return
+        }
+
+        if probe.gaugeUpdateTime == nil,
+           (lastFullRefreshAt.map({ probe.readAt.timeIntervalSince($0) })
+                ?? Self.missingGaugeFallbackInterval) >= Self.missingGaugeFallbackInterval {
+            fetchData()
+            return
+        }
+
+        if let changedAt = connectionChangedAt,
+           transitionEstimateAppliedAt != changedAt,
+           probe.readAt.timeIntervalSince(changedAt) >= Self.connectionEstimateDelay {
+            transitionEstimateReady = true
+            transitionEstimateAppliedAt = changedAt
+            refreshTransitionEstimate(externalConnected: probe.externalConnected, at: probe.readAt)
+        }
+    }
+
+    private func readPowerSourceProbe(at readAt: Date) -> PowerSourceProbe? {
+        for _ in 0..<2 {
+            let service = ensureBatteryProbeService()
+            guard service != IO_OBJECT_NULL else { continue }
+            guard let externalValue = probeProperty(Self.powerSourceProbeFieldNames[0], service: service),
+                  let externalConnected = boolValue(externalValue) else {
+                releaseBatteryProbeService()
+                continue
+            }
+            let gaugeUpdateTime = probeProperty(Self.powerSourceProbeFieldNames[1], service: service)
+                .flatMap(Self.gaugeDate)
+            return PowerSourceProbe(
+                externalConnected: externalConnected,
+                gaugeUpdateTime: gaugeUpdateTime,
+                readAt: readAt
+            )
+        }
+        return nil
+    }
+
+    static func probeRequiresRecoveryRefresh(
+        previousReadAt: Date?,
+        currentReadAt: Date,
+        recoveredFromFailure: Bool
+    ) -> Bool {
+        if recoveredFromFailure { return true }
+        guard let previousReadAt else { return false }
+        return currentReadAt.timeIntervalSince(previousReadAt) > probeInterruptionThreshold
+    }
+
+    private func ensureBatteryProbeService() -> io_service_t {
+        if batteryProbeService != IO_OBJECT_NULL { return batteryProbeService }
+        batteryProbeService = IOServiceGetMatchingService(
+            kIOMainPortDefault,
+            IOServiceMatching("AppleSmartBattery")
+        )
+        return batteryProbeService
+    }
+
+    private func releaseBatteryProbeService() {
+        guard batteryProbeService != IO_OBJECT_NULL else { return }
+        IOObjectRelease(batteryProbeService)
+        batteryProbeService = IO_OBJECT_NULL
+    }
+
+    private func probeProperty(_ key: String, service: io_service_t) -> Any? {
+        IORegistryEntryCreateCFProperty(
+            service,
+            key as CFString,
+            kCFAllocatorDefault,
+            0
+        )?.takeRetainedValue()
+    }
+
+    private func boolValue(_ value: Any) -> Bool? {
+        if let value = value as? Bool { return value }
+        if let value = value as? NSNumber { return value.boolValue }
+        return nil
+    }
+
+    private func publishProbeTopology(_ probe: PowerSourceProbe) {
+        var data = batteryData
+        let assessment = resolveAssessment(
+            data: data,
+            detail: data.hardwareDetail,
+            externalConnected: probe.externalConnected,
+            rawExternalConnected: probe.externalConnected,
+            polledAt: probe.readAt,
+            transitionEstimateReady: false,
+            isTransitionProbe: true
+        )
+        applyAssessment(assessment, to: &data)
+        if !probe.externalConnected { data.chargerWattage = 0 }
+        batteryData = data
+    }
+
+    private func refreshTransitionEstimate(externalConnected: Bool, at readAt: Date) {
+        guard let info = Self.readRegistry() else { return }
+        let detail = Self.parseHardwareDetail(
+            info,
+            fallbackCycleCount: batteryData.cycleCount,
+            previous: batteryData.hardwareDetail
+        )
+        var data = batteryData
+        let external = (info["ExternalConnected"] as? Bool) ?? externalConnected
+        guard external == externalConnected else { return }
+        let assessment = resolveAssessment(
+            data: data,
+            detail: detail,
+            externalConnected: external,
+            rawExternalConnected: detail.appleRawExternalConnected ?? external,
+            polledAt: readAt,
+            transitionEstimateReady: true,
+            isTransitionProbe: true
+        )
+        applyAssessment(assessment, to: &data)
+        if external, detail.adapterWatts > 0 {
+            data.chargerWattage = detail.adapterWatts
+        } else if !external {
+            data.chargerWattage = 0
+        }
+        batteryData = data
+    }
 
     func refreshHistory() {
         // History is self-recorded; just reload from cache
@@ -211,7 +461,7 @@ class BatteryService: ObservableObject {
         return Double(abs(amperage)) / 1000.0 * voltage
     }
 
-    private func fetchData() {
+    private func fetchData(recordHistorySample: Bool = false) {
         var data = BatteryData()
         data.lastUpdated = Date()
         data.batteryModel = Host.current().localizedName ?? ""
@@ -264,8 +514,11 @@ class BatteryService: ObservableObject {
 
             // 上一拍的解析结果只为一件事传进去：比对两个 UpdateTime 学出电量计的真实
             // 发布周期，倒计时才不用写死 60 秒。
-            data.hardwareDetail = Self.parseHardwareDetail(info, fallbackCycleCount: data.cycleCount,
-                                                           previous: data.hardwareDetail)
+            data.hardwareDetail = Self.parseHardwareDetail(
+                info,
+                fallbackCycleCount: data.cycleCount,
+                previous: batteryData.hardwareDetail
+            )
 
             // 主界面和洞察统一使用系统对齐口径；拿不到PackReserve才退回裸容量比例。
             if let systemHealth = data.hardwareDetail.systemHealthPercent,
@@ -290,38 +543,20 @@ class BatteryService: ObservableObject {
             rawExternalConnected = rawExternalConnected ?? fetchFromIOPowerSources(&data)
         }
 
-        let rawBatteryCurrent: Int? = {
-            if data.hardwareDetail.presentRawFields.contains("InstantAmperage") {
-                return data.hardwareDetail.instantAmperage
-            }
-            if data.hardwareDetail.presentRawFields.contains("Amperage") {
-                return data.hardwareDetail.smoothedAmperage
-            }
-            return data.amperage == 0 ? nil : data.amperage
-        }()
-        let batteryVoltage = data.hardwareDetail.packVoltage > 0
-            ? Double(data.hardwareDetail.packVoltage) / 1000.0
-            : data.voltage
-        let rawBatteryPower = rawBatteryCurrent.flatMap { milliamps -> Double? in
-            let watts = Double(milliamps) / 1000.0 * batteryVoltage
-            return watts.isFinite && batteryVoltage > 0 ? watts : nil
-        }
-        let connection = powerConnectionResolver.resolve(PowerConnectionInput(
+        let detail = data.hardwareDetail
+        let assessment = resolveAssessment(
+            data: data,
+            detail: detail,
             externalConnected: rawExternalConnected,
-            systemPowerInMilliwatts: data.hardwareDetail.presentRawFields.contains(
-                "PowerTelemetryData.SystemPowerIn"
-            ) ? data.hardwareDetail.systemPowerIn : nil,
-            systemPowerInAccumulatorCount: data.hardwareDetail.systemPowerInAccumulatorCount,
-            batteryPowerWatts: rawBatteryPower,
-            gaugeUpdateTime: data.hardwareDetail.gaugeUpdateTime,
-            polledAt: data.lastUpdated
-        ))
-        data.powerConnectionResolution = connection
-        data.isOnAC = connection.state == .connected
+            rawExternalConnected: detail.appleRawExternalConnected,
+            polledAt: data.lastUpdated,
+            transitionEstimateReady: transitionEstimateReady
+        )
+        applyAssessment(assessment, to: &data)
         // Rating is identity metadata, not a connection fallback. Clearing the
         // product value on disconnect/unknown prevents a previous adapter from
         // being relabelled as the next one; raw hardware detail remains untouched.
-        if connection.state != .connected { data.chargerWattage = 0 }
+        if assessment.connection.target != .connected { data.chargerWattage = 0 }
         data.timeRemainingMinutes = Self.preferredSystemTimeRemaining(
             isOnAC: data.isOnAC,
             timeRemaining: data.hardwareDetail.timeRemainingRaw,
@@ -337,61 +572,202 @@ class BatteryService: ObservableObject {
         // Charge rate calculation
         calculateChargeRate(&data)
 
-        // Self-record charging sessions from the same effective verdict used by
-        // the charging-power and speed surfaces.
-        recordChargingSession(data)
-
-        // Add real-time data point
-        let pointSnapshot = DashboardMetricSnapshot(data: data, realtimeData: [])
-        let dataPoint = RealtimeDataPoint(
-            timestamp: data.lastUpdated,
-            voltage: data.voltage,
-            amperage: Double(data.amperage),
-            power: data.currentPowerWatts,
-            temperature: data.temperatureCelsius,
-            percent: data.percent,
-            inputPower: data.hardwareDetail.systemPowerIn > 0
-                ? Double(data.hardwareDetail.systemPowerIn) / 1000.0
-                : nil,
-            adapterVoltage: data.hardwareDetail.adapterVoltage > 0
-                ? Double(data.hardwareDetail.adapterVoltage) / 1000.0
-                : nil,
-            adapterCurrent: data.hardwareDetail.adapterCurrent > 0
-                ? Double(data.hardwareDetail.adapterCurrent) / 1000.0
-                : nil,
-            isOnAC: data.isOnAC,
-            rawCurrentCapacity: data.hardwareDetail.presentRawFields.contains("AppleRawCurrentCapacity")
-                ? data.hardwareDetail.appleRawCurrentCapacity
-                : nil,
-            adapterRatedPower: data.chargerWattage > 0 ? Double(data.chargerWattage) : nil,
-            adapterDescription: data.hardwareDetail.adapterDescription.isEmpty
-                ? nil
-                : data.hardwareDetail.adapterDescription,
-            adapterOutputPower: pointSnapshot.adapterOutputPowerWatts,
-            chargingPower: pointSnapshot.batteryChargingPowerWatts,
-            cycleCount: data.cycleCount,
-            healthPercent: pointSnapshot.healthPercent
-        )
-
-        self.batteryData = data
         self.systemDataSnapshot = SystemDataCollector.collect(registry: batteryInfo)
-        self.realtimeData.append(dataPoint)
-        if self.realtimeData.count > Self.maxRealtimePoints {
-            self.realtimeData.removeFirst(self.realtimeData.count - Self.maxRealtimePoints)
+        // Compatibility surface for existing menu/trends consumers. The value is
+        // resolved once inside PowerAssessmentResolver; no second formula lives here.
+        self.chargeSpeed = assessment.chargeSpeed.acceptedValue
+        self.batteryData = data
+        self.lastFullRefreshAt = data.lastUpdated
+        self.lastHandledGaugeUpdateTime = detail.gaugeUpdateTime
+        if let external = rawExternalConnected {
+            lastProbe = PowerSourceProbe(
+                externalConnected: external,
+                gaugeUpdateTime: detail.gaugeUpdateTime,
+                readAt: data.lastUpdated
+            )
         }
-        self.realtimeHistoryDirty = true
-        recordTelemetryArchive(dataPoint)
-        saveRealtimeHistoryIfNeeded()
-        saveTelemetryArchiveIfNeeded()
-        // Needs the freshly appended sample, so it runs after the buffer update.
-        self.chargeSpeed = ChargeSpeedEstimate.resolve(data: data,
-                                                      samples: self.realtimeData,
-                                                      now: data.lastUpdated)
+        if recordHistorySample { recordCachedRealtimeSample(at: data.lastUpdated) }
         refreshDischargeRateIfNeeded(data)
 
         recordRuntimeSample(data)
         recordSOCSnapshot(data)
         refreshInsightIfNeeded(data)
+    }
+
+    private func resolveAssessment(
+        data: BatteryData,
+        detail: BatteryHardwareDetail,
+        externalConnected: Bool?,
+        rawExternalConnected: Bool?,
+        polledAt: Date,
+        transitionEstimateReady: Bool,
+        isTransitionProbe: Bool = false
+    ) -> PowerAssessment {
+        let rawBatteryCurrent: Int? = {
+            if detail.presentRawFields.contains("InstantAmperage") {
+                return detail.instantAmperage
+            }
+            if detail.presentRawFields.contains("Amperage") {
+                return detail.smoothedAmperage
+            }
+            return data.amperage == 0 ? nil : data.amperage
+        }()
+        let batteryVoltage = detail.packVoltage > 0
+            ? Double(detail.packVoltage) / 1000.0
+            : data.voltage
+        let fullChargeCapacity = detail.presentRawFields.contains("AppleRawMaxCapacity")
+            && detail.appleRawMaxCapacity > 0
+            ? detail.appleRawMaxCapacity
+            : data.maxCapacity
+        let qualifiedTimeToFull: Int? = {
+            guard let minutes = detail.avgTimeToFull,
+                  RuntimeSample.isValid(minutes: minutes) else { return nil }
+            return minutes
+        }()
+        return powerAssessmentResolver.resolve(PowerAssessmentInput(
+            externalConnected: externalConnected,
+            rawExternalConnected: rawExternalConnected,
+            adapterDetailsPresent: detail.adapterWatts > 0 || !detail.adapterDescription.isEmpty,
+            adapterRatedWatts: detail.adapterWatts > 0 ? detail.adapterWatts : nil,
+            isCharging: data.isCharging,
+            isFullyCharged: data.isFullyCharged,
+            gaugeUpdateTime: detail.gaugeUpdateTime,
+            learnedGaugeInterval: detail.gaugePublishInterval,
+            currentPercent: data.percent,
+            fullChargeCapacity: fullChargeCapacity > 0 ? fullChargeCapacity : nil,
+            avgTimeToFullMinutes: qualifiedTimeToFull,
+            rawCurrentCapacity: detail.presentRawFields.contains("AppleRawCurrentCapacity")
+                ? detail.appleRawCurrentCapacity : nil,
+            rawMaxCapacity: detail.presentRawFields.contains("AppleRawMaxCapacity")
+                ? detail.appleRawMaxCapacity : nil,
+            batteryCurrentMilliamps: rawBatteryCurrent,
+            batteryVoltageVolts: batteryVoltage > 0 ? batteryVoltage : nil,
+            systemPowerInWatts: detail.presentRawFields.contains("PowerTelemetryData.SystemPowerIn")
+                ? Double(detail.systemPowerIn) / 1000 : nil,
+            systemVoltageInVolts: detail.presentRawFields.contains("PowerTelemetryData.VoltageIn")
+                || detail.presentRawFields.contains("PowerTelemetryData.SystemVoltageIn")
+                ? Double(detail.systemVoltageIn) / 1000 : nil,
+            systemCurrentInAmps: detail.presentRawFields.contains("PowerTelemetryData.CurrentIn")
+                || detail.presentRawFields.contains("PowerTelemetryData.SystemCurrentIn")
+                ? Double(detail.systemCurrentIn) / 1000 : nil,
+            systemPowerInAccumulatorCount: detail.systemPowerInAccumulatorCount,
+            systemPowerWatts: detail.presentRawFields.contains("BatteryData.SystemPower")
+                ? detail.systemPowerWatts : nil,
+            systemLoadWatts: detail.presentRawFields.contains("PowerTelemetryData.SystemLoad")
+                ? Double(detail.systemLoad) / 1000 : nil,
+            portControllers: detail.portControllers,
+            transitionEstimateReady: transitionEstimateReady,
+            isTransitionProbe: isTransitionProbe,
+            polledAt: polledAt
+        ))
+    }
+
+    private func applyAssessment(_ assessment: PowerAssessment, to data: inout BatteryData) {
+        data.powerAssessment = assessment
+        data.powerConnectionResolution = assessment.legacyConnectionResolution
+        data.isOnAC = assessment.connection.target == .connected
+        data.timeRemainingMinutes = Self.preferredSystemTimeRemaining(
+            isOnAC: data.isOnAC,
+            timeRemaining: data.hardwareDetail.timeRemainingRaw,
+            avgTimeToEmpty: data.hardwareDetail.avgTimeToEmpty
+        )
+    }
+
+    private func recordCachedRealtimeSample(at timestamp: Date = Date()) {
+        guard batteryData.powerAssessment != nil else { return }
+        var data = batteryData
+        data.lastUpdated = timestamp
+        recordChargingSession(data)
+        let dataPoint = makeRealtimeDataPoint(data: data, timestamp: timestamp)
+        realtimeData.append(dataPoint)
+        if realtimeData.count > Self.maxRealtimePoints {
+            realtimeData.removeFirst(realtimeData.count - Self.maxRealtimePoints)
+        }
+        realtimeHistoryDirty = true
+        recordTelemetryArchive(dataPoint)
+        saveRealtimeHistoryIfNeeded()
+        saveTelemetryArchiveIfNeeded()
+        refreshInsightIfNeeded(data)
+    }
+
+    private func makeRealtimeDataPoint(data: BatteryData, timestamp: Date) -> RealtimeDataPoint {
+        let detail = data.hardwareDetail
+        let assessment = data.powerAssessment
+        let pointSnapshot = DashboardMetricSnapshot(data: data, realtimeData: [])
+        let hasVoltageIn = detail.presentRawFields.contains("PowerTelemetryData.VoltageIn")
+            || detail.presentRawFields.contains("PowerTelemetryData.SystemVoltageIn")
+        let hasCurrentIn = detail.presentRawFields.contains("PowerTelemetryData.CurrentIn")
+            || detail.presentRawFields.contains("PowerTelemetryData.SystemCurrentIn")
+        return RealtimeDataPoint(
+            timestamp: timestamp,
+            voltage: data.voltage,
+            amperage: Double(data.amperage),
+            power: assessment?.systemLoad.acceptedValue
+                ?? assessment?.systemLoad.observedValue
+                ?? data.currentPowerWatts,
+            temperature: data.temperatureCelsius,
+            percent: data.percent,
+            inputPower: data.isOnAC
+                ? (assessment?.adapterInput.acceptedValue ?? assessment?.adapterInput.observedValue)
+                : 0,
+            adapterVoltage: data.isOnAC && detail.adapterVoltage > 0
+                ? Double(detail.adapterVoltage) / 1000.0 : nil,
+            adapterCurrent: data.isOnAC && detail.adapterCurrent > 0
+                ? Double(detail.adapterCurrent) / 1000.0 : nil,
+            isOnAC: data.isOnAC,
+            rawCurrentCapacity: detail.presentRawFields.contains("AppleRawCurrentCapacity")
+                ? detail.appleRawCurrentCapacity : nil,
+            adapterRatedPower: data.chargerWattage > 0 ? Double(data.chargerWattage) : nil,
+            adapterDescription: data.isOnAC && !detail.adapterDescription.isEmpty
+                ? detail.adapterDescription : nil,
+            adapterOutputPower: data.isOnAC
+                ? (assessment?.adapterInput.acceptedValue ?? assessment?.adapterInput.observedValue)
+                : 0,
+            batteryPower: assessment?.batteryPower.acceptedValue
+                ?? assessment?.batteryPower.observedValue,
+            chargingPower: pointSnapshot.batteryChargingPowerWatts,
+            cycleCount: data.cycleCount,
+            healthPercent: pointSnapshot.healthPercent,
+            powerEpochID: assessment?.epochID,
+            connectionPhase: assessment?.connection.phase,
+            connectionConfidence: assessment?.connection.confidence.rawValue,
+            batteryFlowState: assessment?.batteryFlow.state,
+            batteryFlowPhase: assessment?.batteryFlow.phase,
+            batteryFlowConfidence: assessment?.batteryFlow.confidence.rawValue,
+            supplyState: assessment?.supply.state,
+            supplyConfidence: assessment?.supply.confidence.rawValue,
+            gaugeFrameAt: detail.gaugeUpdateTime,
+            rawMaxCapacity: detail.presentRawFields.contains("AppleRawMaxCapacity")
+                ? detail.appleRawMaxCapacity : nil,
+            appleRawBatteryVoltage: detail.presentRawFields.contains("AppleRawBatteryVoltage")
+                ? Double(detail.appleRawBatteryVoltage ?? 0) / 1000 : nil,
+            instantAmperage: detail.presentRawFields.contains("InstantAmperage")
+                ? Double(detail.instantAmperage) : nil,
+            systemVoltageIn: data.isOnAC && hasVoltageIn
+                ? Double(detail.systemVoltageIn) / 1000 : nil,
+            systemCurrentIn: data.isOnAC && hasCurrentIn
+                ? Double(detail.systemCurrentIn) / 1000 : nil,
+            systemLoad: assessment?.systemLoad.acceptedValue
+                ?? assessment?.systemLoad.observedValue,
+            observedAdapterInputPower: assessment?.adapterInput.observedValue,
+            observedChargingPower: assessment?.chargingPower.observedValue,
+            systemPowerQuality: assessment?.systemLoad.valueQuality,
+            adapterInputQuality: assessment?.adapterInput.valueQuality,
+            batteryPowerQuality: assessment?.batteryPower.valueQuality,
+            chargingPowerQuality: assessment?.chargingPower.valueQuality,
+            systemPowerOrigin: assessment?.systemLoad.origin,
+            adapterInputOrigin: assessment?.adapterInput.origin,
+            batteryPowerOrigin: assessment?.batteryPower.origin,
+            chargingPowerOrigin: assessment?.chargingPower.origin,
+            measurementStage: assessment?.measurementProgress.stage,
+            measurementConnectionStartedAt: assessment?.measurementProgress.connectionStartedAt,
+            measurementBaselineGaugeAt: assessment?.measurementProgress.capacityBaselineGaugeAt,
+            measurementDirectionFrames: assessment?.measurementProgress.validDirectionFrames,
+            measurementVerifiedSpan: assessment?.measurementProgress.verifiedCapacitySpan,
+            measurementTargetSpan: assessment?.measurementProgress.targetCapacitySpan,
+            measurementExpectedCompletionAt: assessment?.measurementProgress.expectedCompletionAt,
+            measurementGaugeFresh: assessment?.measurementProgress.isGaugeFresh
+        )
     }
 
     // MARK: - Consumer Insight
@@ -782,7 +1158,12 @@ class BatteryService: ObservableObject {
             isOnAC: data.isOnAC,
             isEffectivelyCharging: snapshot.isEffectivelyCharging,
             percent: data.percent,
-            rawCapacityMah: rawCapacity
+            rawCapacityMah: rawCapacity,
+            rawMaxCapacityMah: data.hardwareDetail.presentRawFields.contains("AppleRawMaxCapacity")
+                ? data.hardwareDetail.appleRawMaxCapacity : nil,
+            gaugeUpdateTime: data.hardwareDetail.gaugeUpdateTime,
+            hasPositiveChargeEvidence: snapshot.isEffectivelyCharging
+                || (data.powerAssessment?.batteryFlow.observedPowerWatts ?? 0) > DashboardMetricSnapshot.chargeDirectionDeadBandWatts
         )
 
         let previouslyHadSession = chargingSessionTracker.hasSession

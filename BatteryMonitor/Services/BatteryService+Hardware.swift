@@ -91,6 +91,7 @@ extension BatteryService {
         // ── 顶层
         d.gaugeUpdateTime = gaugeDate(info["UpdateTime"])
         d.gaugePublishInterval = learnedGaugeInterval(current: d.gaugeUpdateTime, previous: previous)
+        d.appleRawExternalConnected = boolean(info["AppleRawExternalConnected"])
         d.cycleCount = integer(info["CycleCount"]) ?? fallbackCycleCount
         d.designCapacity = integer(info["DesignCapacity"]) ?? 0
         d.designCycleCount = integer(info["DesignCycleCount9C"]) ?? 0
@@ -216,7 +217,11 @@ extension BatteryService {
                     attachCount: integer(port["PortControllerAttachCount"]),
                     detachCount: integer(port["PortControllerDetachCount"]),
                     capabilityMismatch: integer(port["PortControllerCapMismatch"]),
-                    electionFailReason: integer(port["PortControllerElectionFailReason"])
+                    electionFailReason: integer(port["PortControllerElectionFailReason"]),
+                    hardResetCount: integer(port["PortControllerHardResetCount"]),
+                    maxPowerMilliwatts: integer(port["PortControllerMaxPower"]),
+                    pdState: integer(port["PortControllerPDst"]),
+                    fetStatus: integer(port["PortControllerFetStatus"])
                 )
             }
         }

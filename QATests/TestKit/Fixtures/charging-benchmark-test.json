@@ -1,0 +1,38 @@
+{
+  "schemaVersion": 1,
+  "cohorts": [
+    {
+      "id": "Mac16,12-soc40-60-load5-15",
+      "dataVersion": "qa-1",
+      "methodVersion": "counter-fcc-v1",
+      "participantAggregation": "one-session-median-per-participant",
+      "source": "TestKit synthetic aggregate",
+      "collectedAt": "2026-08-13",
+      "modelIdentifier": "Mac16,12",
+      "socRange": { "lowerBound": 40, "upperBound": 60 },
+      "systemLoadRangeWatts": { "lowerBound": 5, "upperBound": 15 },
+      "independentParticipants": 40,
+      "percentiles": [
+        { "percentile": 5, "percentPerMinute": 0.10 },
+        { "percentile": 10, "percentPerMinute": 0.15 },
+        { "percentile": 15, "percentPerMinute": 0.20 },
+        { "percentile": 20, "percentPerMinute": 0.25 },
+        { "percentile": 25, "percentPerMinute": 0.30 },
+        { "percentile": 30, "percentPerMinute": 0.35 },
+        { "percentile": 35, "percentPerMinute": 0.40 },
+        { "percentile": 40, "percentPerMinute": 0.45 },
+        { "percentile": 45, "percentPerMinute": 0.50 },
+        { "percentile": 50, "percentPerMinute": 0.55 },
+        { "percentile": 55, "percentPerMinute": 0.60 },
+        { "percentile": 60, "percentPerMinute": 0.65 },
+        { "percentile": 65, "percentPerMinute": 0.70 },
+        { "percentile": 70, "percentPerMinute": 0.75 },
+        { "percentile": 75, "percentPerMinute": 0.80 },
+        { "percentile": 80, "percentPerMinute": 0.85 },
+        { "percentile": 85, "percentPerMinute": 0.90 },
+        { "percentile": 90, "percentPerMinute": 0.95 },
+        { "percentile": 95, "percentPerMinute": 1.00 }
+      ]
+    }
+  ]
+}

@@ -5,6 +5,12 @@ func expect(_ cond: Bool, _ msg: String) {
     if !cond { failures += 1 }
 }
 var failures = 0
+let testEnvironment = ProcessInfo.processInfo.environment
+guard let testResourceRootPath = testEnvironment["BATTERYMONITOR_TEST_RESOURCE_ROOT"] else {
+    fatalError("BatteryMonitor-UserTest 自动化程序缺少显式测试资源路径")
+}
+let testResourceRoot = URL(fileURLWithPath: testResourceRootPath, isDirectory: true)
+let testLanguagesRoot = testResourceRoot.appendingPathComponent("Languages", isDirectory: true)
 let l = L10n.shared
 
 /// 四层核验台的 6 列文案落点。只声明 key，不声明中文原值——这里要验的就是
@@ -110,6 +116,8 @@ let shellAndMenuKeys = [
     "shell.overview", "shell.technical", "shell.trends", "shell.diagnostics", "shell.settings",
     "shell.sidebar_subtitle", "shell.local_only", "shell.power_connected", "shell.on_battery",
     "shell.power_hint", "shell.adapter", "shell.adapter_connected", "shell.not_connected",
+    "shell.metric_group_battery", "shell.metric_group_charger", "shell.metric_group_computer",
+    "shell.computer_host_power",
     "shell.adapter_output_power", "shell.whole_mac_input",
     "shell.charge_power", "shell.charging", "shell.not_charging", "shell.temp_range",
     "shell.cycle_reference", "shell.health_good", "shell.health_fair", "shell.health_attention",
@@ -203,9 +211,13 @@ let shellAndMenuKeys = [
     "system.anomaly.cell_spread_attention", "system.anomaly.temperature_high",
     "system.anomaly.temperature_low", "system.anomaly.diagnostic_nonzero",
 ]
-let bundledPackURLs = Bundle.main.urls(forResourcesWithExtension: "json", subdirectory: "Languages") ?? []
+let bundledPackURLs = (try? FileManager.default.contentsOfDirectory(
+    at: testLanguagesRoot,
+    includingPropertiesForKeys: nil,
+    options: [.skipsHiddenFiles]
+))?.filter { $0.pathExtension.lowercased() == "json" } ?? []
 let bundledPacks = bundledPackURLs.compactMap { try? JSONDecoder().decode(LanguagePack.self, from: Data(contentsOf: $0)) }
-expect(bundledPacks.count == 10, "直接读取 10 个 bundle JSON 包验证 key 完整性")
+expect(bundledPacks.count == 10, "直接读取固定 UserTest 的 10 个 JSON 包验证 key 完整性")
 for pack in bundledPacks.sorted(by: { $0.meta.order < $1.meta.order }) {
     let missing = shellAndMenuKeys.filter { pack.strings[$0]?.isEmpty != false }
     expect(missing.isEmpty, "\(pack.meta.code): 外观/主壳/菜单栏配置 key 齐全\(missing.isEmpty ? "" : "，缺少 \(missing)")")
@@ -242,8 +254,8 @@ expect(l.string("p.help_raw") == "字段说明与原始值"
 print("── 2c) 四层核验台 464 行表格的 6 列走语言包（数据驱动，无白名单）")
 // 白名单会腐烂：加一个字段却忘了加进名单，测试照绿。所以直接以 catalog 自身
 // 声明的 *Key 为待验集合 —— 加字段时它自动纳入，漏配 key 时它自动变红。
-if let catalogURL = Bundle.main.url(forResource: "SystemFieldCatalog", withExtension: "json"),
-   let catalog = try? JSONDecoder().decode(CatalogPayload.self, from: Data(contentsOf: catalogURL)) {
+let catalogURL = testResourceRoot.appendingPathComponent("SystemFieldCatalog.json")
+if let catalog = try? JSONDecoder().decode(CatalogPayload.self, from: Data(contentsOf: catalogURL)) {
     expect(catalog.fields.count == catalog.fieldCount,
            "catalog 自洽: fieldCount \(catalog.fieldCount) == fields \(catalog.fields.count)")
     let declared = catalog.fields.flatMap(\.declaredKeys)
@@ -279,7 +291,7 @@ if let catalogURL = Bundle.main.url(forResource: "SystemFieldCatalog", withExten
     expect(l.string("system.catalog.unit.percent") == "%",
            "百分号单位还原成单个 %: [\(l.string("system.catalog.unit.percent"))]")
 } else {
-    expect(false, "读不到 bundle 内的 SystemFieldCatalog.json —— TestKit/Scripts/run-test-app.sh 是否漏拷？")
+    expect(false, "读不到固定 UserTest 资源里的 SystemFieldCatalog.json")
 }
 
 print("── 2d) 术语抽样（防回归）")

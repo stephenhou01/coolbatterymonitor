@@ -2,7 +2,7 @@ import SwiftUI
 
 /// A trend line drawn *behind* a metric's value rather than beside it.
 ///
-/// The overview rail is a compact 3 × 3 grid; a separate chart row per card
+/// The overview rail is a compact three-column grid; a separate chart row per card
 /// would have cost every card the same height again. Sitting the line under the number costs
 /// nothing vertically and puts the shape where the eye already is.
 ///

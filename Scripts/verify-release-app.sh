@@ -26,6 +26,47 @@ if grep -nE -- '\$HOME/Library/Application Support/BatteryMonitor' "$TEST_SCRIPT
     echo "测试脚本仍指向真实用户数据目录" >&2
     exit 1
 fi
+entrypoint_mutation_pattern='plutil[[:space:]].*(-replace|-insert)[[:space:]]+CFBundleExecutable|PlistBuddy.*(Set|Add|Delete)[[:space:]]+:CFBundleExecutable'
+if find "$TEST_SCRIPTS" -type f -name '*.sh' ! -name 'build-user-test.sh' -print0 \
+    | xargs -0 grep -nE -- "$entrypoint_mutation_pattern"; then
+    echo "TestKit 脚本仍会改写 CFBundleExecutable；固定 UserTest 入口在测试前、中、后都必须不变" >&2
+    exit 1
+fi
+build_entrypoint_writes=$(grep -Ec -- "$entrypoint_mutation_pattern" "$TEST_SCRIPTS/build-user-test.sh" || true)
+if [ "$build_entrypoint_writes" -ne 1 ] \
+    || ! grep -Eq -- 'plutil[[:space:]]+-replace[[:space:]]+CFBundleExecutable[[:space:]]+-string[[:space:]]+"\$TEST_APP_NAME"' \
+        "$TEST_SCRIPTS/build-user-test.sh"; then
+    echo "身份构建脚本必须且只能把 CFBundleExecutable 写成一次固定 BatteryMonitor-UserTest" >&2
+    exit 1
+fi
+if grep -nE -- 'BatteryMonitor-QAHost|QATests/Run/AutomationHost' \
+    "$TEST_SCRIPTS/run-test-app.sh" QA-RUNBOOK.md AGENTS.md; then
+    echo "仍存在第二测试 App 或旧 AutomationHost 引用；项目只允许固定 UserTest" >&2
+    exit 1
+fi
+legacy_automation_name=$(printf 'BatteryMonitor-UserTest\122\165\156\156\145\162')
+if grep -R -nF -- "$legacy_automation_name" \
+    "$TEST_SCRIPTS" QATests/TestKit/Sources QA-RUNBOOK.md CODE-MAP.md AGENTS.md; then
+    echo "仍存在旧自动化程序名称；测试身份只允许 BatteryMonitor-UserTest" >&2
+    exit 1
+fi
+if ! grep -Fq 'EXECUTABLE="$AUTOMATION_DIR/$TEST_APP_NAME"' "$TEST_SCRIPTS/run-test-app.sh"; then
+    echo "自动化程序必须位于 App 外固定目录，并保持 BatteryMonitor-UserTest 名称" >&2
+    exit 1
+fi
+if grep -nF 'EXECUTABLE="$APP/Contents/' "$TEST_SCRIPTS/run-test-app.sh"; then
+    echo "自动化程序不得写入固定 UserTest App 包" >&2
+    exit 1
+fi
+if [ -d QATests/Run ] && find QATests/Run -type d -name 'BatteryMonitor-QAHost.app' -print | grep -q .; then
+    echo "Run 中仍存在 BatteryMonitor-QAHost.app；项目只允许固定 UserTest" >&2
+    exit 1
+fi
+if [ -d QATests/Run ] \
+    && find QATests/Run -type f -name "$legacy_automation_name" -print | grep -q .; then
+    echo "Run 中仍存在旧名称自动化程序；测试身份只允许 BatteryMonitor-UserTest" >&2
+    exit 1
+fi
 if [ -n "$(git ls-files QATests/Run QATests/Personal)" ]; then
     echo "Run 或 Personal 中存在 Git 跟踪文件；运行产物与本机私有材料不得提交。" >&2
     git ls-files QATests/Run QATests/Personal >&2
@@ -300,8 +341,8 @@ echo "▸ 更新固定 UserTest App（开发签名，不启动）"
 "$TEST_SCRIPTS/build-user-test.sh" --source-app "$app" --configuration Release --no-launch
 
 echo "▸ 运行逻辑与本地化测试"
-"$TEST_SCRIPTS/run-test-app.sh" mainmetrics
-"$TEST_SCRIPTS/run-test-app.sh" l10n
+BATTERYMONITOR_REUSE_USER_TEST=1 "$TEST_SCRIPTS/run-test-app.sh" mainmetrics
+BATTERYMONITOR_REUSE_USER_TEST=1 "$TEST_SCRIPTS/run-test-app.sh" l10n
 
 echo
 echo "✅ 发布前本地验证通过"

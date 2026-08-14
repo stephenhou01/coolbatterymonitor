@@ -26,6 +26,10 @@ struct BatteryPortControllerDetail: Identifiable, Equatable, Sendable {
     var detachCount: Int?
     var capabilityMismatch: Int?
     var electionFailReason: Int?
+    var hardResetCount: Int?
+    var maxPowerMilliwatts: Int?
+    var pdState: Int?
+    var fetStatus: Int?
 
     var id: Int { index }
 }
@@ -175,6 +179,10 @@ struct BatteryHardwareDetail: Equatable {
     /// 常量——观察到一次真实间隔之后，下一次预测就是准的。首次读取或间隔不合理时
     /// 为 nil，由调用方回落到 60 秒。
     var gaugePublishInterval: TimeInterval? = nil
+    /// Secondary raw connection bit. It often moves one poll before the public
+    /// `ExternalConnected` field and is therefore evidence of a transition, not
+    /// the product connection verdict by itself.
+    var appleRawExternalConnected: Bool? = nil
 
     // MARK: 系统续航原始值
     var timeRemainingRaw: Int? = nil

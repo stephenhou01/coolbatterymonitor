@@ -126,13 +126,26 @@ final class L10n {
         var bundled: [String: LanguagePack] = [:]
 
         // 1) bundle 内置。单独保存，外部 en.json 不能取代格式参数的可信基准。
-        if let urls = Bundle.main.urls(forResourcesWithExtension: "json", subdirectory: "Languages") {
-            let sortedURLs = urls.map { $0 as URL }
-                .sorted(by: { $0.lastPathComponent < $1.lastPathComponent })
-            for url in sortedURLs {
-                guard let pack = decodePack(url) else { continue }
-                bundled[pack.meta.code] = pack
+        let sortedURLs: [URL] = {
+#if BATTERYMONITOR_TESTKIT
+            if let root = ProcessInfo.processInfo.environment["BATTERYMONITOR_TEST_RESOURCE_ROOT"] {
+                let languages = URL(fileURLWithPath: root, isDirectory: true)
+                    .appendingPathComponent("Languages", isDirectory: true)
+                return (try? FileManager.default.contentsOfDirectory(
+                    at: languages,
+                    includingPropertiesForKeys: nil,
+                    options: [.skipsHiddenFiles]
+                ))?.filter { $0.pathExtension.lowercased() == "json" }
+                    .sorted(by: { $0.lastPathComponent < $1.lastPathComponent }) ?? []
             }
+#endif
+            return Bundle.main.urls(forResourcesWithExtension: "json", subdirectory: "Languages")?
+                .map { $0 as URL }
+                .sorted(by: { $0.lastPathComponent < $1.lastPathComponent }) ?? []
+        }()
+        for url in sortedURLs {
+            guard let pack = decodePack(url) else { continue }
+            bundled[pack.meta.code] = pack
         }
 
         guard let trustedEnglish = bundled[defaultCode] else {
