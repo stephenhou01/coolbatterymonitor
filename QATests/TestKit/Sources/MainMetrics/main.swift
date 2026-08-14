@@ -2330,7 +2330,8 @@ expect(DashboardOverviewMetric.allCases == [
     .chargingPower, .dischargePower, .chargingCurrent, .timeToFull, .dischargeCurrent,
     .batteryLevel, .dischargeRate, .temperature, .cycles, .health,
     .batteryVoltage, .inputVoltage, .inputCurrent,
-], "总览十六个指标身份保持稳定")
+    .averagePower1m, .averagePower5m, .averagePower10m, .averagePower30m,
+], "总览二十个指标身份保持稳定")
 
 expect(DashboardOverviewMetricGroup.allCases == [
     .batteryBasic, .batteryDischarge, .batteryCharging, .charger, .computer,
@@ -2343,11 +2344,13 @@ expect(DashboardOverviewMetricGroup.batteryBasic.defaultMetrics == [
     .chargingPower, .chargingCurrent, .timeToFull,
 ] && DashboardOverviewMetricGroup.charger.defaultMetrics == [
     .adapterPower, .adapterOutputPower, .inputVoltage, .inputCurrent,
-  ] && DashboardOverviewMetricGroup.computer.defaultMetrics == [.currentPower],
-       "十六卡按数据关系排成电池三小组、充电器组和电脑主机组")
+  ] && DashboardOverviewMetricGroup.computer.defaultMetrics == [
+    .currentPower, .averagePower1m, .averagePower5m, .averagePower10m, .averagePower30m,
+  ],
+       "二十卡按数据关系排成电池三小组、充电器组和电脑主机组")
 expect(Set(DashboardOverviewMetricGroup.allCases.flatMap(\.defaultMetrics))
         == Set(DashboardOverviewMetric.allCases),
-       "分组必须无遗漏覆盖全部十六项指标")
+       "分组必须无遗漏覆盖全部二十项指标")
 
 let overviewOrderSuite = "BatteryMonitorTests.OverviewMetricOrder.\(UUID().uuidString)"
 let overviewOrderDefaults = UserDefaults(suiteName: overviewOrderSuite)!
@@ -3867,6 +3870,219 @@ do {
     expect(closedSource.systemLoad.origin == .batteryDataSystemPower
            && closedSource.systemLoad.acceptedValue == 20,
            "SystemPower与SystemLoad冲突时选择满足输入减电池功率闭合的来源")
+}
+
+// MARK: - 电脑主机窗口平均功率
+
+print("── 电脑主机平均功率：累计值差分折算、分段与预热口径")
+
+do {
+    /// 实测节奏：电量计每 60 秒发一帧，计数器每帧 +59（即每秒一次采样）。
+    /// App 每 10 秒落一个样本，所以同一帧内的 6 个样本累计值完全相同。
+    func loadSample(
+        secondsFromStart: Double,
+        accumulated: Int64?,
+        count: Int64?
+    ) -> RealtimeDataPoint {
+        RealtimeDataPoint(
+            timestamp: Date(timeIntervalSince1970: 1_800_000_000 + secondsFromStart),
+            voltage: 12.0, amperage: -1_000, power: 12.0,
+            temperature: 30, percent: 80,
+            accumulatedSystemLoad: accumulated,
+            systemLoadAccumulatorCount: count
+        )
+    }
+
+    var loadDetail = healthyDetail()
+    loadDetail.accumulatedSystemLoad = 1_706_973_057
+    loadDetail.systemLoadAccumulatorCount = 276_617
+    loadDetail.presentRawFields.formUnion([
+        SystemLoadAverage.accumulatedFieldPath, SystemLoadAverage.countFieldPath
+    ])
+    let loadData = data(from: loadDetail)
+
+    /// 生成连续的 10 秒采样：每 6 个样本（60 秒）电量计发一帧，
+    /// 帧内累计值不动，帧边界 +590_000 mW·samples / +59 次采样 ⇒ 每帧均值 10 W。
+    func steadyFrames(
+        frames: Int,
+        startSecond: Double = 0,
+        firstAccumulated: Int64 = 1_700_000_000,
+        firstCount: Int64 = 276_000
+    ) -> [RealtimeDataPoint] {
+        var result: [RealtimeDataPoint] = []
+        var accumulated = firstAccumulated
+        var count = firstCount
+        for frame in 0..<frames {
+            for tick in 0..<6 {
+                result.append(loadSample(
+                    secondsFromStart: startSecond + Double(frame) * 60 + Double(tick) * 10,
+                    accumulated: accumulated, count: count
+                ))
+            }
+            accumulated += 590_000
+            count += 59
+        }
+        return result
+    }
+
+    let steady = steadyFrames(frames: 12)
+    let steadyNow = steady.last!.timestamp
+    let steadySet = SystemLoadAverage.resolve(
+        data: loadData, samples: steady, now: steadyNow
+    )
+
+    if let oneMinute = steadySet.state(.oneMinute).point {
+        expect(abs(oneMinute.watts - 10) < 0.001
+               && oneMinute.gaugeSampleCount == 59,
+               "1 分钟窗口按 Δ累计 ÷ Δ采样次数 ÷ 1000 折算出 10 W，覆盖 59 次采样")
+    } else {
+        expect(false, "1 分钟窗口应有结果")
+    }
+    if let tenMinute = steadySet.state(.tenMinutes).point {
+        expect(abs(tenMinute.watts - 10) < 0.001
+               && tenMinute.gaugeSampleCount == 59 * 10
+               && tenMinute.windowSeconds == 600,
+               "10 分钟窗口覆盖十帧共 590 次采样、跨度 600 秒")
+    } else {
+        expect(false, "10 分钟窗口应有结果")
+    }
+    expect(steadySet.state(.oneMinute) == .measured(steadySet.state(.oneMinute).point!)
+           && steadySet.state(.tenMinutes) == .measured(steadySet.state(.tenMinutes).point!),
+           "跨度落在接受带内的窗口判为实测，不标预热")
+
+    // 只有 3 分钟历史时，30 分钟卡必须给出真实已覆盖跨度而不是假装满窗口。
+    let shortHistory = Array(steady.prefix(6 * 4))
+    let shortSet = SystemLoadAverage.resolve(
+        data: loadData, samples: shortHistory,
+        now: shortHistory.last!.timestamp
+    )
+    if case let .partial(point) = shortSet.state(.thirtyMinutes) {
+        expect(abs(point.watts - 10) < 0.001
+               && point.gaugeSampleCount == 59 * 3
+               && !point.coversNominalWindow,
+               "30 分钟窗口未积满时给出真实三帧均值并标记未达标称跨度")
+        expect(DashboardMetricSnapshot.averagePowerHint(shortSet.state(.thirtyMinutes))
+                .contains("3"),
+               "预热期副标题按电量计真实采样数报出约 3 分钟覆盖")
+    } else {
+        expect(false, "30 分钟窗口未积满时应为 partial 而不是 measured 或空值")
+    }
+
+    // 计数器回退（重启或电量计重校准）必须断段重启，不得产生负均值或跨越尖峰。
+    let afterReset = Array(steady.prefix(6 * 3)) + steadyFrames(
+        frames: 3, startSecond: 180, firstAccumulated: 12_000, firstCount: 12
+    )
+    let resetHistory = SystemLoadAverage.history(samples: afterReset, window: .oneMinute)
+    expect(resetHistory.allSatisfy { $0.watts >= 0 },
+           "计数器回退后不得产生负的平均功率")
+    expect(Set(resetHistory.map(\.segmentID)).count >= 2,
+           "计数器回退在历史里另起分段，折线不跨越重启相连")
+    expect(resetHistory.last.map { $0.startCount >= 12 } ?? false,
+           "重启后的窗口只用新段内的计数器端点")
+
+    // 观测中断（休眠）同样断段：墙钟跨度会与电量计采样数脱节。
+    let afterSleep = Array(steady.prefix(6 * 3)) + steadyFrames(
+        frames: 3, startSecond: 180 + 3_600,
+        firstAccumulated: 1_800_000_000, firstCount: 300_000
+    )
+    let sleepHistory = SystemLoadAverage.history(samples: afterSleep, window: .oneMinute)
+    expect(sleepHistory.last.map { $0.startCount >= 300_000 } ?? false,
+           "休眠中断后窗口不跨越缺口取端点")
+    expect(sleepHistory.allSatisfy { $0.windowSeconds <= $0.window.maximumSeconds },
+           "休眠缺口不会被折算成一个横跨一小时的“1 分钟”均值")
+
+    // 缺字段的机器必须整组不可用，而不是显示 0 W。
+    var barePresent = healthyDetail()
+    barePresent.accumulatedSystemLoad = nil
+    barePresent.systemLoadAccumulatorCount = nil
+    let bareSet = SystemLoadAverage.resolve(
+        data: data(from: barePresent), samples: steady, now: steadyNow
+    )
+    expect(SystemLoadAverageWindow.allCases.allSatisfy { bareSet.state($0) == .unavailable },
+           "电量计不提供累计字段时四个窗口一律 unavailable")
+
+    // 同一帧内没有第二次读数时只能是 collecting。
+    let singleFrame = Array(steady.prefix(6))
+    let singleSet = SystemLoadAverage.resolve(
+        data: loadData, samples: singleFrame, now: singleFrame.last!.timestamp
+    )
+    expect(singleSet.state(.oneMinute) == .collecting,
+           "只有一帧累计读数时为 collecting，不猜一个数出来")
+
+    // 帮助面板必须打印可手算复核的端点，并按窗口给出独立身份。
+    let help = DashboardHelp.averagePower(
+        DashboardMetricSnapshot(data: loadData, realtimeData: steady),
+        window: .fiveMinutes,
+        state: steadySet.state(.fiveMinutes),
+        history: steadySet.history(.fiveMinutes)
+    )
+    expect(help.id == "power.average.5m", "五分钟平均功率帮助面板身份稳定")
+    expect(help.substitution.contains("÷ 1000")
+           && help.substitution.contains("W"),
+           "帮助面板代入式打印真实端点与除数，可对着 ioreg 手算")
+    expect(help.rawFields.contains { $0.name == "Derived.LoadWindowGaugeSamples" }
+           && help.rawFields.contains { $0.name == "Derived.LoadWindowSpan" }
+           && help.rawFields.allSatisfy { !$0.localizedExplanation.isEmpty },
+           "帮助面板列出窗口采样数与真实跨度，且每行都有本地化解释")
+    expect(help.trend?.unit == "W" && help.trend?.preservesSourceSegments == true,
+           "趋势单位与分段口径由 MetricHelpTrend 定义")
+}
+
+// MARK: - 帧间携带：探针不把已确认帧降级成估算
+
+print("── 实时功率：Gauge 帧之间保持原帧质量")
+
+do {
+    var resolver = PowerAssessmentResolver()
+    let carryBase = Date(timeIntervalSince1970: 1_800_100_000)
+    func batteryFrame(
+        poll: TimeInterval,
+        gauge: TimeInterval,
+        isTransitionProbe: Bool = false
+    ) -> PowerAssessmentInput {
+        PowerAssessmentInput(
+            externalConnected: false, rawExternalConnected: false,
+            adapterDetailsPresent: false, adapterRatedWatts: nil,
+            isCharging: false, isFullyCharged: false,
+            gaugeUpdateTime: carryBase.addingTimeInterval(gauge),
+            learnedGaugeInterval: 60,
+            currentPercent: 80,
+            fullChargeCapacity: 4_100,
+            avgTimeToFullMinutes: nil,
+            rawCurrentCapacity: 3_500, rawMaxCapacity: 4_100,
+            batteryCurrentMilliamps: -1_000, batteryVoltageVolts: 12.0,
+            systemPowerInWatts: 0,
+            systemVoltageInVolts: 0,
+            systemCurrentInAmps: 0,
+            systemPowerInAccumulatorCount: nil,
+            systemPowerWatts: 12.0, systemLoadWatts: 12.0,
+            portControllers: [],
+            transitionEstimateReady: true,
+            isTransitionProbe: isTransitionProbe,
+            polledAt: carryBase.addingTimeInterval(poll)
+        )
+    }
+
+    // 电池供电、SystemPower 与 SystemLoad 一致的帧：应当判为稳定值。
+    _ = resolver.resolve(batteryFrame(poll: 0, gauge: 0))
+    let confirmed = resolver.resolve(batteryFrame(poll: 10, gauge: 0))
+    expect(confirmed.systemLoad.valueQuality == .stable
+           && confirmed.systemLoad.acceptedValue == 12.0,
+           "两个来源一致的 Gauge 帧判为稳定值")
+    let confirmedAt = confirmed.systemLoad.observedAt
+
+    // 帧之间的 1 秒探针：同一帧未变，必须原样复述而不是降级成估算值。
+    resolver.observeProbe(at: carryBase.addingTimeInterval(30))
+    let carried = resolver.resolve(
+        batteryFrame(poll: 30, gauge: 0, isTransitionProbe: true)
+    )
+    expect(carried.systemLoad.valueQuality == .stable
+           && carried.systemLoad.acceptedValue == 12.0,
+           "Gauge 帧之间的探针保持稳定值，不降级成估算值")
+    expect(carried.systemLoad.observedAt == confirmedAt,
+           "复述保留原帧观测时刻，卡片“上次”不跳到探针时间")
+    expect(carried.systemLoad.blockers.isEmpty,
+           "复述不再挂 waitingForGaugeFrame，折线不打 E")
 }
 
 print("\n" + (failures == 0 ? "✅ 全部通过" : "❌ \(failures) 项失败"))
