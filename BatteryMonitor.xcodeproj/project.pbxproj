@@ -77,6 +77,7 @@
 		E4EED2490DE5AA40EFF5E470 /* BatteryGaugeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D7BB6E03A988E27E5AFD1810 /* BatteryGaugeView.swift */; };
 		EAEC121E21B60BBF5B9FD94E /* AppTheme.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8AD09F7420409ADF0F03F437 /* AppTheme.swift */; };
 		EDDFF1F641F9AE6955F051BB /* DashboardDiagnosticsPage.swift in Sources */ = {isa = PBXBuildFile; fileRef = DBE6FD98699133078F23AA0D /* DashboardDiagnosticsPage.swift */; };
+		F3336C240F877EBAA7B9006F /* SystemLoadAverage.swift in Sources */ = {isa = PBXBuildFile; fileRef = 356EDF3D8B45530F2302C0FE /* SystemLoadAverage.swift */; };
 		F59F9CE7C571E38D0636BD75 /* ChargeSpeedEstimate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 40492E334C2BCB293514D4C2 /* ChargeSpeedEstimate.swift */; };
 		FD2338C5BBA024883B014E2D /* BatteryData.swift in Sources */ = {isa = PBXBuildFile; fileRef = 75FD297F53C1FA7E147CB23E /* BatteryData.swift */; };
 		FEFD986538387B22A274E60E /* ProcessMonitorService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7C857FF7B57902C884285955 /* ProcessMonitorService.swift */; };
@@ -102,6 +103,7 @@
 		2C5F77CB6C7A8E47CB6419B5 /* BatteryService+Hardware.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "BatteryService+Hardware.swift"; sourceTree = "<group>"; };
 		2E5DD7FF55CC18833AC09814 /* ConsumerExplanationSection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConsumerExplanationSection.swift; sourceTree = "<group>"; };
 		33F11AA8CC2FCC0A83ED6772 /* RuntimeBenchmarkSection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RuntimeBenchmarkSection.swift; sourceTree = "<group>"; };
+		356EDF3D8B45530F2302C0FE /* SystemLoadAverage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SystemLoadAverage.swift; sourceTree = "<group>"; };
 		379F12DE6E51EEC949BB6D8B /* MetricHelpContent.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MetricHelpContent.swift; sourceTree = "<group>"; };
 		3A3EBC004CBED9B03D71626A /* ChargingBenchmarkCatalog.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = ChargingBenchmarkCatalog.json; sourceTree = "<group>"; };
 		3A6AD5A68FBEC5FBA8610C90 /* ChargingBenchmark.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChargingBenchmark.swift; sourceTree = "<group>"; };
@@ -301,6 +303,7 @@
 				64D77D4CAFCF034D3CB95241 /* ProcessInfo.swift */,
 				EEFE6EAFDB9B2755B327C992 /* RuntimeSample.swift */,
 				97F141A2AB0CBA3A7C985B8E /* SystemDataSnapshot.swift */,
+				356EDF3D8B45530F2302C0FE /* SystemLoadAverage.swift */,
 				64A527251238014F652D517D /* TelemetryHistoryArchive.swift */,
 			);
 			path = Models;
@@ -466,6 +469,7 @@
 				E4C1D2488081737694B3A8C2 /* SystemDataSnapshot.swift in Sources */,
 				762F1D7D591324903800BD40 /* SystemDataWorkbenchView.swift in Sources */,
 				4B4030C99CF9C218FAE93E22 /* SystemFieldDisplaySettings.swift in Sources */,
+				F3336C240F877EBAA7B9006F /* SystemLoadAverage.swift in Sources */,
 				1EA4C55C0AFFA12223B93B44 /* TelemetryHistoryArchive.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;

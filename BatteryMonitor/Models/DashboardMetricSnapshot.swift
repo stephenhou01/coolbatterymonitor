@@ -372,6 +372,34 @@ struct DashboardMetricSnapshot {
         }
     }
 
+    /// The card value for one accumulator-derived window average. `.partial`
+    /// prints the same figure as `.measured` because it is the same kind of
+    /// measurement — only the hint says the span was shorter, so the number is
+    /// never dressed up as a full window.
+    static func averagePowerText(_ state: SystemLoadAverageState) -> String {
+        guard let point = state.point else { return "—" }
+        return LNum(dashboardText("shell.measured_watts"), point.watts)
+    }
+
+    /// The subtitle under a window-average card: the normal wording once the
+    /// span earned the window's name, and the honest coverage while it has not.
+    static func averagePowerHint(_ state: SystemLoadAverageState) -> String {
+        switch state {
+        case .measured:
+            return dashboardText("shell.computer_average_power_hint")
+        case let .partial(point):
+            let minutes = Int((Double(point.gaugeSampleCount) / 60).rounded())
+            return minutes >= 1
+                ? LNum(dashboardText("shell.computer_average_power_partial_minutes"), minutes)
+                : LNum(dashboardText("shell.computer_average_power_partial_seconds"),
+                       Int(point.gaugeSampleCount))
+        case .collecting:
+            return dashboardText("shell.computer_average_power_collecting")
+        case .unavailable:
+            return dashboardText("shell.computer_average_power_unavailable")
+        }
+    }
+
     var observedAdapterInputPowerWatts: Double? {
         data.powerAssessment?.adapterInput.observedValue ?? adapterOutputPowerWatts
     }

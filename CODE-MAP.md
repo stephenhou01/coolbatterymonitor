@@ -33,6 +33,7 @@ rg -n 'TypeName|memberName' BatteryMonitor QATests/TestKit
 | `BatteryMonitor/Models/ChargeSpeedEstimate.swift` | 统一充电速度值对象、`.estimated/.measured` 来源、每秒速率、连续小数演示轨迹、本机同适配器/SOC 历史中位速率、证据时间、实测窗口及 5/10 分钟兼容钳位；静态 `resolve` 只保留旧调用兼容，生产权威在 `PowerAssessmentResolver` |
 | `BatteryMonitor/Models/ChargingBenchmark.swift` | 解析和校验离线聚合 cohort；只对同机型/SOC/负载的 `.measured` 速度计算 P5–P95 结果，执行 30 人门槛与 95% 上限 |
 | `BatteryMonitor/Models/BatteryDischargeRate.swift` | 容量放电速度：当前 FCC 统一换算、约五分钟实测窗口、放电分段与最近 24 小时派生点 |
+| `BatteryMonitor/Models/SystemLoadAverage.swift` | 电脑主机窗口平均功率：1/5/10/30 分钟窗口定义与接受带、Δ累计用电总量 ÷ Δ采样次数折算、计数器回退与观测缺口分段、未达标称跨度的 partial 口径 |
 | `BatteryMonitor/Models/PowerAssessment.swift` | 跨轮询统一解析连接 epoch、PD 供电、3 秒过渡估算、至少间隔 30 秒的 Gauge 方向帧、目标 120 秒（最低 110 秒有效跨度）的 Current−FCC 容量窗口、容量重估及两路整机功率闭合；`PowerValueQuality` 只对外提供 estimated/stable，时间经过和重复读取不增加 Gauge 证据 |
 | `BatteryMonitor/Models/DashboardMetricSnapshot.swift` | 全看板共享的单快照无状态派生：功率、充电电流、容量拆解、三套续航 |
 | `BatteryMonitor/Models/DashboardOverviewMetric.swift` | 总览十六卡稳定身份、五个固定分组及各组默认顺序 |

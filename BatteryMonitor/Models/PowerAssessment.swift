@@ -284,7 +284,20 @@ struct PowerAssessmentResolver {
     private var lastInputAccumulatorCount: Int64?
     private var hasSeenUnidentifiedInputFrame = false
     private var probeDetectedInterruption = false
-    private var lastQualifiedSystemLoad: (watts: Double, observedAt: Date, epochID: UInt64)?
+    /// The last system-load result that had an accepted value, kept whole rather
+    /// than as a bare number. A one-second probe between gauge frames is not a
+    /// new estimate — it is a restatement of this frame — so it has to be able
+    /// to replay the original phase, confidence and origin instead of
+    /// downgrading everything it touches to "estimated".
+    private var lastQualifiedSystemLoad: (
+        watts: Double,
+        observedAt: Date,
+        epochID: UInt64,
+        phase: EvidencePhase,
+        confidence: EvidenceConfidence,
+        origin: EvidenceOrigin?,
+        receivedFrames: Int
+    )?
 
     mutating func observeProbe(at observedAt: Date) {
         if let lastPollAt,
@@ -477,8 +490,17 @@ struct PowerAssessmentResolver {
             input: input, adapterInput: adapterInput,
             signedBatteryPower: flowResult.stablePower ?? signedObservedBatteryPower
         )
-        if let watts = loadMetric.acceptedValue {
-            lastQualifiedSystemLoad = (watts, input.polledAt, epochID)
+        // Only a full poll actually reads the load fields, so only a full poll
+        // may refresh this cache. Letting a probe's replay write itself back
+        // would keep moving the cached observation time forward, and the
+        // staleness limit in `freshPreviousSystemLoad` would never expire — a
+        // frame the gauge stopped publishing would be restated forever.
+        if let watts = loadMetric.acceptedValue, !input.isTransitionProbe {
+            lastQualifiedSystemLoad = (
+                watts, input.polledAt, epochID,
+                loadMetric.phase, loadMetric.confidence, loadMetric.origin,
+                loadMetric.receivedFrames
+            )
         }
         let speedMetric = resolveChargeSpeed(
             input: input, connection: connection, supply: supply,
@@ -898,12 +920,27 @@ struct PowerAssessmentResolver {
         if input.isTransitionProbe {
             if input.transitionEstimateReady,
                let cached = freshPreviousSystemLoad(for: input) {
+                // A probe reads only ExternalConnected and UpdateTime; the load
+                // fields it would need are unchanged since the frame cached
+                // here. Restating that frame verbatim — value, phase,
+                // confidence, origin and its own observation time — is honest,
+                // and it is what the gauge is still reporting. Downgrading to
+                // "estimated" once per second instead made a confirmed reading
+                // look like a guess for the ~59 seconds between frames, and
+                // stamped every recorded sample as estimated too.
+                //
+                // The cache is dropped on a topology change, an epoch bump, a
+                // connection conflict and an observation gap (see `resolve` and
+                // `observeProbe`), so a real plug event still falls through to
+                // the unavailable branch below rather than replaying a value
+                // from the previous topology.
                 return .init(
-                    observedValue: cached.watts, acceptedValue: nil,
-                    phase: .estimated, confidence: .estimated,
-                    origin: .previousSystemLoad, observedAt: cached.observedAt,
-                    earliestReadyAt: nil, receivedFrames: 0, requiredFrames: 2,
-                    blockers: [.waitingForGaugeFrame]
+                    observedValue: cached.watts, acceptedValue: cached.watts,
+                    phase: cached.phase, confidence: cached.confidence,
+                    origin: cached.origin, observedAt: cached.observedAt,
+                    earliestReadyAt: nil,
+                    receivedFrames: cached.receivedFrames, requiredFrames: 2,
+                    blockers: []
                 )
             }
             return .unavailable([.waitingForGaugeFrame])
@@ -956,15 +993,22 @@ struct PowerAssessmentResolver {
                      requiredFrames: 2, blockers: [.waitingForSourceAgreement])
     }
 
+    /// The cached frame, but only while it is still plausibly the gauge's current
+    /// answer: one learned publish period plus a margin. Past that the gauge has
+    /// missed a frame and the value stops being a restatement.
     private func freshPreviousSystemLoad(
         for input: PowerAssessmentInput
-    ) -> (watts: Double, observedAt: Date)? {
+    ) -> (
+        watts: Double, observedAt: Date, phase: EvidencePhase,
+        confidence: EvidenceConfidence, origin: EvidenceOrigin?, receivedFrames: Int
+    )? {
         guard let cached = lastQualifiedSystemLoad else { return nil }
         let period = min(120, max(30, input.learnedGaugeInterval ?? 60))
         guard input.polledAt.timeIntervalSince(cached.observedAt) <= period + 20 else {
             return nil
         }
-        return (cached.watts, cached.observedAt)
+        return (cached.watts, cached.observedAt, cached.phase,
+                cached.confidence, cached.origin, cached.receivedFrames)
     }
 
     /// The only charging-speed resolver used by the live app. The first fresh

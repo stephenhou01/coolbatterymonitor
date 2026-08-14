@@ -684,6 +684,12 @@ struct RealtimeDataPoint: Identifiable, Codable {
     let measurementTargetSpan: TimeInterval?
     let measurementExpectedCompletionAt: Date?
     let measurementGaugeFresh: Bool?
+    /// The gauge's own running energy total and its one-hertz sample count, kept
+    /// per sample so a window average can be differenced off them later. They
+    /// are recorded rather than pre-averaged because only the difference between
+    /// two frames is meaningful — see `SystemLoadAverage`.
+    let accumulatedSystemLoad: Int64?
+    let systemLoadAccumulatorCount: Int64?
     /// Raw samples have a weight of one. Three-minute archive buckets carry the
     /// number of real polls they summarize, which lets an interrupted bucket be
     /// resumed after relaunch without counting an average as one fresh sample.
@@ -743,7 +749,9 @@ struct RealtimeDataPoint: Identifiable, Codable {
         measurementVerifiedSpan: TimeInterval? = nil,
         measurementTargetSpan: TimeInterval? = nil,
         measurementExpectedCompletionAt: Date? = nil,
-        measurementGaugeFresh: Bool? = nil
+        measurementGaugeFresh: Bool? = nil,
+        accumulatedSystemLoad: Int64? = nil,
+        systemLoadAccumulatorCount: Int64? = nil
     ) {
         self.timestamp = timestamp
         self.voltage = voltage
@@ -797,6 +805,8 @@ struct RealtimeDataPoint: Identifiable, Codable {
         self.measurementTargetSpan = measurementTargetSpan
         self.measurementExpectedCompletionAt = measurementExpectedCompletionAt
         self.measurementGaugeFresh = measurementGaugeFresh
+        self.accumulatedSystemLoad = accumulatedSystemLoad
+        self.systemLoadAccumulatorCount = systemLoadAccumulatorCount
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -815,6 +825,7 @@ struct RealtimeDataPoint: Identifiable, Codable {
         case measurementStage, measurementConnectionStartedAt, measurementBaselineGaugeAt
         case measurementDirectionFrames, measurementVerifiedSpan, measurementTargetSpan
         case measurementExpectedCompletionAt, measurementGaugeFresh
+        case accumulatedSystemLoad, systemLoadAccumulatorCount
     }
 
     init(from decoder: Decoder) throws {
@@ -871,5 +882,7 @@ struct RealtimeDataPoint: Identifiable, Codable {
         measurementTargetSpan = try values.decodeIfPresent(TimeInterval.self, forKey: .measurementTargetSpan)
         measurementExpectedCompletionAt = try values.decodeIfPresent(Date.self, forKey: .measurementExpectedCompletionAt)
         measurementGaugeFresh = try values.decodeIfPresent(Bool.self, forKey: .measurementGaugeFresh)
+        accumulatedSystemLoad = try values.decodeIfPresent(Int64.self, forKey: .accumulatedSystemLoad)
+        systemLoadAccumulatorCount = try values.decodeIfPresent(Int64.self, forKey: .systemLoadAccumulatorCount)
     }
 }

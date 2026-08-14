@@ -56,6 +56,77 @@ extension DashboardHelp {
         )
     }
 
+    /// One window's average power. The endpoints are printed in full so the
+    /// arithmetic can be re-checked against `ioreg` by hand — that is the whole
+    /// point of preferring the gauge's accumulator over our own samples.
+    static func averagePower(
+        _ s: DashboardMetricSnapshot,
+        window: SystemLoadAverageWindow,
+        state: SystemLoadAverageState,
+        history: [SystemLoadAveragePoint]
+    ) -> MetricHelpContent {
+        let point = state.point
+        let result = DashboardMetricSnapshot.averagePowerText(state)
+        let substitution: String
+        if let point {
+            substitution = "(\(point.endAccumulated) − \(point.startAccumulated)) ÷ (\(point.endCount) − \(point.startCount)) ÷ 1000 = \(LNum("%.2f", point.watts)) W"
+        } else {
+            substitution = DashboardMetricSnapshot.averagePowerHint(state)
+        }
+
+        var fields = [
+            field("AccumulatedSystemLoad", s.detail.accumulatedSystemLoad, "raw"),
+            field("SystemLoadAccumulatorCount", s.detail.systemLoadAccumulatorCount, "samples"),
+        ]
+        if let point {
+            fields.append(field(
+                "Derived.LoadWindowStartAccumulated", point.startAccumulated, "raw",
+                dashboardText("p.help_average_power_window_start")
+            ))
+            fields.append(field(
+                "Derived.LoadWindowEndAccumulated", point.endAccumulated, "raw",
+                dashboardText("p.help_average_power_window_end")
+            ))
+            fields.append(field(
+                "Derived.LoadWindowGaugeSamples", point.gaugeSampleCount, "samples",
+                dashboardText("p.help_average_power_samples")
+            ))
+            fields.append(field(
+                "Derived.LoadWindowSpan", LNum("%.1f", point.windowSeconds / 60), "min",
+                dashboardText("p.help_average_power_span")
+            ))
+        }
+
+        return content(
+            id: window.helpID,
+            title: dashboardText(window.titleKey),
+            summary: dashboardText("p.help_summary_average_power"),
+            result: result,
+            fields: fields,
+            formula: dashboardText("p.help_formula_average_power"),
+            substitution: substitution,
+            source: dashboardText("p.help_source_average_power"),
+            readAt: s.rawFieldReadAt,
+            trend: MetricHelpTrend(
+                title: trendTitle(),
+                latestText: result,
+                note: dashboardText("p.trend_note_average_power"),
+                unit: "W",
+                tint: AppTheme.chargingCyan,
+                points: history.map {
+                    MetricHelpTrendPoint(
+                        timestamp: $0.timestamp,
+                        value: $0.watts,
+                        segmentID: $0.segmentID
+                    )
+                },
+                preservesSourceSegments: true,
+                baselineAtZero: true,
+                waitingText: dashboardText("shell.computer_average_power_collecting")
+            )
+        )
+    }
+
     static func adapterPower(_ s: DashboardMetricSnapshot) -> MetricHelpContent {
         let detail = s.detail
         let watts = detail.adapterWatts > 0 ? detail.adapterWatts : s.data.chargerWattage

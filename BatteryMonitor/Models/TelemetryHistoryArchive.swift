@@ -237,7 +237,14 @@ enum TelemetryHistoryArchive {
             measurementVerifiedSpan: sample.measurementVerifiedSpan,
             measurementTargetSpan: sample.measurementTargetSpan,
             measurementExpectedCompletionAt: sample.measurementExpectedCompletionAt,
-            measurementGaugeFresh: sample.measurementGaugeFresh
+            measurementGaugeFresh: sample.measurementGaugeFresh,
+            // Monotonic counters, like adapter identity above, are state rather
+            // than measurements. Averaging them would put a value inside the
+            // bucket that the gauge never reported, and every later difference
+            // taken against it would be wrong. Keep the newest reading.
+            accumulatedSystemLoad: sample.accumulatedSystemLoad ?? aggregate.accumulatedSystemLoad,
+            systemLoadAccumulatorCount: sample.systemLoadAccumulatorCount
+                ?? aggregate.systemLoadAccumulatorCount
         )
     }
 }

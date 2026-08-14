@@ -15,8 +15,24 @@ enum DashboardOverviewMetric: String, CaseIterable, Identifiable, Hashable {
     case batteryVoltage
     case inputVoltage
     case inputCurrent
+    case averagePower1m
+    case averagePower5m
+    case averagePower10m
+    case averagePower30m
 
     var id: Self { self }
+
+    /// The averaging window a card describes, for the four accumulator-derived
+    /// average-power cards. `nil` for every instantaneous metric.
+    var averageWindow: SystemLoadAverageWindow? {
+        switch self {
+        case .averagePower1m: return .oneMinute
+        case .averagePower5m: return .fiveMinutes
+        case .averagePower10m: return .tenMinutes
+        case .averagePower30m: return .thirtyMinutes
+        default: return nil
+        }
+    }
 }
 
 /// Physical/semantic ownership is fixed. Users can reorder metrics only inside
@@ -42,7 +58,8 @@ enum DashboardOverviewMetricGroup: String, CaseIterable, Identifiable, Hashable 
         case .charger:
             return [.adapterPower, .adapterOutputPower, .inputVoltage, .inputCurrent]
         case .computer:
-            return [.currentPower]
+            return [.currentPower, .averagePower1m, .averagePower5m,
+                    .averagePower10m, .averagePower30m]
         }
     }
 }

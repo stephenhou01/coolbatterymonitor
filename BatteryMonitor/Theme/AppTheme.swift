@@ -175,6 +175,7 @@ enum BatteryMetricIcon: String, CaseIterable {
     case balance
     case resistance
     case voltage
+    case averagePower
 
     private var preferredSymbol: String {
         switch self {
@@ -199,6 +200,9 @@ enum BatteryMetricIcon: String, CaseIterable {
         case .balance: return "scale.3d"
         case .resistance: return "gauge.with.dots.needle.33percent"
         case .voltage: return "bolt.horizontal.circle"
+        // A bar chart, not the live ECG waveform: these cards are averages over
+        // a window, and the glyph should say so at a glance.
+        case .averagePower: return "chart.bar.xaxis"
         }
     }
 
@@ -230,6 +234,8 @@ enum BatteryMetricIcon: String, CaseIterable {
         case .balance: return "scale.3d"
         case .resistance: return "gauge.medium"
         case .voltage: return "bolt.circle"
+        // chart.bar ships far back; only the axis variant is newer.
+        case .averagePower: return "chart.bar"
         }
     }
 

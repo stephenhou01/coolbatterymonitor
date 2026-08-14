@@ -1003,7 +1003,34 @@ struct DashboardOverviewPage: View {
                             .compactMap { $0.systemCurrentIn.map { $0 * 1000 } },
                            sparklineMinimumRange: 50,
                            help: { DashboardHelp.inputCurrent(s) })
+        case .averagePower1m, .averagePower5m, .averagePower10m, .averagePower30m:
+            // All four windows are the same card with a different span, so they
+            // share one builder instead of four near-identical copies.
+            averagePowerMetric(metric, snapshot: s, stamp: stamp)
         }
+    }
+
+    @ViewBuilder
+    private func averagePowerMetric(
+        _ metric: DashboardOverviewMetric,
+        snapshot s: DashboardMetricSnapshot,
+        stamp: MetricReadStamp
+    ) -> some View {
+        let window = metric.averageWindow ?? .oneMinute
+        let state = batteryService.systemLoadAverages.state(window)
+        let history = batteryService.systemLoadAverages.history(window)
+        overviewMetric(.averagePower, dashboardText(window.titleKey),
+                       DashboardMetricSnapshot.averagePowerText(state),
+                       AppTheme.chargingCyan,
+                       DashboardMetricSnapshot.averagePowerHint(state),
+                       field: "ΔAccumulatedSystemLoad ÷ ΔSystemLoadAccumulatorCount",
+                       cadence: .gauge, stamp: stamp,
+                       series: history.suffix(60).map(\.watts),
+                       help: {
+                           DashboardHelp.averagePower(
+                               s, window: window, state: state, history: history
+                           )
+                       })
     }
 
     private func voltageText(_ millivolts: Int?) -> String {

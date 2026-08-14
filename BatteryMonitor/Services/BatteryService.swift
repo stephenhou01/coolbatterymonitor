@@ -31,6 +31,10 @@ class BatteryService: ObservableObject {
     /// second cache or schema.
     @Published private(set) var dischargeRateState: BatteryDischargeRateState = .collecting
     @Published private(set) var dischargeRateHistory: [BatteryDischargeRatePoint] = []
+    /// Whole-computer average power over 1/5/10/30 minutes, differenced off the
+    /// gauge's accumulated energy counter. All four windows are published as one
+    /// value so the four cards always describe the same segment.
+    @Published private(set) var systemLoadAverages = SystemLoadAverageSet.unavailable
 
     private struct PowerSourceProbe: Equatable {
         let externalConnected: Bool
@@ -117,6 +121,12 @@ class BatteryService: ObservableObject {
     private var lastDischargeRateConnectionState: Bool?
     private var lastDischargeRateDirection = 0
     private var lastDischargeRateObservationTimestamp: Date?
+    /// The accumulators only move when the gauge publishes, so the window
+    /// averages cannot change between frames. Rebuild on a counter change or an
+    /// observation gap, not on every ten-second poll.
+    private var lastSystemLoadAverageAccumulated: Int64?
+    private var lastSystemLoadAverageCount: Int64?
+    private var lastSystemLoadAverageObservationTimestamp: Date?
 
     /// 自记录的每日 SOC / 温度 / 满充存放快照。习惯评分、周报、循环速率都靠它。
     private var socHistory = SOCHistory()
@@ -588,6 +598,7 @@ class BatteryService: ObservableObject {
         }
         if recordHistorySample { recordCachedRealtimeSample(at: data.lastUpdated) }
         refreshDischargeRateIfNeeded(data)
+        refreshSystemLoadAveragesIfNeeded(data)
 
         recordRuntimeSample(data)
         recordSOCSnapshot(data)
@@ -766,7 +777,13 @@ class BatteryService: ObservableObject {
             measurementVerifiedSpan: assessment?.measurementProgress.verifiedCapacitySpan,
             measurementTargetSpan: assessment?.measurementProgress.targetCapacitySpan,
             measurementExpectedCompletionAt: assessment?.measurementProgress.expectedCompletionAt,
-            measurementGaugeFresh: assessment?.measurementProgress.isGaugeFresh
+            measurementGaugeFresh: assessment?.measurementProgress.isGaugeFresh,
+            accumulatedSystemLoad: detail.presentRawFields
+                .contains(SystemLoadAverage.accumulatedFieldPath)
+                ? detail.accumulatedSystemLoad : nil,
+            systemLoadAccumulatorCount: detail.presentRawFields
+                .contains(SystemLoadAverage.countFieldPath)
+                ? detail.systemLoadAccumulatorCount : nil
         )
     }
 
@@ -1025,6 +1042,46 @@ class BatteryService: ObservableObject {
         dischargeRateState = BatteryDischargeRate.resolve(
             data: data,
             samples: Array(realtimeData.suffix(livePointCount)),
+            now: data.lastUpdated
+        )
+    }
+
+    private func refreshSystemLoadAveragesIfNeeded(_ data: BatteryData, force: Bool = false) {
+        let detail = data.hardwareDetail
+        let accumulated = detail.presentRawFields.contains(SystemLoadAverage.accumulatedFieldPath)
+            ? detail.accumulatedSystemLoad
+            : nil
+        let count = detail.presentRawFields.contains(SystemLoadAverage.countFieldPath)
+            ? detail.systemLoadAccumulatorCount
+            : nil
+        let observationWasInterrupted = BatteryDischargeRate.observationWasInterrupted(
+            previous: lastSystemLoadAverageObservationTimestamp,
+            current: data.lastUpdated
+        )
+        // Advance unconditionally: a wake must be able to invalidate a window
+        // whose two endpoints now straddle the sleep.
+        lastSystemLoadAverageObservationTimestamp = data.lastUpdated
+        let changed = accumulated != lastSystemLoadAverageAccumulated
+            || count != lastSystemLoadAverageCount
+            || observationWasInterrupted
+        guard force || changed else { return }
+
+        lastSystemLoadAverageAccumulated = accumulated
+        lastSystemLoadAverageCount = count
+
+        let longestWindow = SystemLoadAverageWindow.allCases
+            .map(\.maximumSeconds)
+            .max() ?? SystemLoadAverageWindow.thirtyMinutes.maximumSeconds
+        // The longest accepted window plus an endpoint margin is enough for the
+        // live verdict; the raw buffer already covers 24 hours for the trends.
+        let livePointCount = Int(longestWindow / Self.liveRefreshInterval) + 3
+        systemLoadAverages = SystemLoadAverage.resolve(
+            data: data,
+            samples: Array(realtimeData.suffix(livePointCount)),
+            historySamples: TelemetryHistoryArchive.mergedHistory(
+                archive: archivedRealtimeData,
+                raw: realtimeData
+            ),
             now: data.lastUpdated
         )
     }
