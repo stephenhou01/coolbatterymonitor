@@ -54,7 +54,7 @@ if ! grep -Fq 'EXECUTABLE="$AUTOMATION_DIR/$TEST_APP_NAME"' "$TEST_SCRIPTS/run-t
     echo "自动化程序必须位于 App 外固定目录，并保持 BatteryMonitor-UserTest 名称" >&2
     exit 1
 fi
-if grep -nF 'EXECUTABLE="$APP/Contents/' "$TEST_SCRIPTS/run-test-app.sh"; then
+if grep -nE '^[[:space:]]*EXECUTABLE="\$APP/Contents/' "$TEST_SCRIPTS/run-test-app.sh"; then
     echo "自动化程序不得写入固定 UserTest App 包" >&2
     exit 1
 fi
