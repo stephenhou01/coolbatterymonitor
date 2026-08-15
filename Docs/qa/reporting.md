@@ -19,6 +19,6 @@
 
 ## 维护规则
 
-- QA 路径、自动化程序或配置结构变化时，只更新本文件和对应脚本；不得再创建第二份现行 QA Markdown。
-- `README.md`、`README.zh-CN.md` 和 `LOCALIZATION.md` 只保留最小命令并链接本文件，不复制完整流程。
-- 修改本文件、地图或入口规则后运行 `python3 Scripts/check-doc-maps.py`。
+- QA 路径、自动化程序或配置结构变化时，只更新 `QA-RUNBOOK.md`、命中的 `Docs/qa/` 分片和对应脚本；不得再创建第二份现行 QA Markdown。
+- `README.md`、`README.zh-CN.md` 和 `LOCALIZATION.md` 只保留最小命令并链接 `QA-RUNBOOK.md`，不复制完整流程。
+- 修改 QA 手册（`QA-RUNBOOK.md` 或任一 `Docs/qa/` 分片）、地图或入口规则后运行 `python3 Scripts/check-doc-maps.py`。

@@ -316,6 +316,19 @@ assert_fixed_identity() {
         echo "固定身份[$checkpoint]：主程序内容在自动化期间被改写" >&2
         return 1
     fi
+    # 收尾的完整断言必须至少覆盖 quick 的全部检测面，否则收尾比阶段间更弱。
+    # App CDHash 读的是签名中存储的值，替换 bundle 内的 dylib 并不会改变它，
+    # 所以 Contents/MacOS 指纹是不可替代的独立检测。
+    if [ -n "$IDENTITY_MACOS_DIGEST" ]; then
+        current_macos_digest=$(macos_identity_digest) || {
+            echo "固定身份[$checkpoint]：无法读取 Contents/MacOS" >&2
+            return 1
+        }
+        if [ "$current_macos_digest" != "$IDENTITY_MACOS_DIGEST" ]; then
+            echo "固定身份[$checkpoint]：Contents/MacOS 内容（含嵌套 dylib）在自动化期间发生变化" >&2
+            return 1
+        fi
+    fi
     current_signature_info=$(codesign -dv --verbose=4 "$APP" 2>&1)
     current_cdhash=$(awk -F= '/^CDHash=/{print $2; exit}' <<<"$current_signature_info")
     test -n "$current_cdhash" || {

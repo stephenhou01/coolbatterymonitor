@@ -127,7 +127,8 @@ xcodebuild -project BatteryMonitor.xcodeproj -scheme BatteryMonitor \
 
 这是面向公开仓库检出的可移植无签名编译检查。维护者配置、测试、固定路径、签名、
 UserTest 处理和本地发布验证只以 [`QA-RUNBOOK.md`](QA-RUNBOOK.md) 为准；运行任何
-签名构建或测试前必须完整阅读该手册。
+签名构建或测试前，必须先读它的「硬边界速查」九条，再按其路由表打开命中的
+`Docs/qa/` 分片。
 
 内置文案按页面/区块维护在 `Localization/Sources/`，运行
 `python3 Localization/build-language-packs.py write` 生成十个运行时语言包。新增语言时，

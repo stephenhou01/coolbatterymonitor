@@ -12,7 +12,8 @@ this when you want to change the icon's look rather than just rebuild the app.
 This legacy source currently has no supported direct runner. Do not compile or
 execute it from a system temporary directory, a hidden build directory, or an unsigned one-off binary.
 If icon generation is reactivated, first add a stable, signed TestKit entry and
-follow the single QA procedure in [`QA-RUNBOOK.md`](../QA-RUNBOOK.md); generated
+follow the single QA procedure in [`QA-RUNBOOK.md`](../QA-RUNBOOK.md) and the
+`Docs/qa/` shard its router points at; generated
 sizes belong under `BatteryMonitor/Assets.xcassets/AppIcon.appiconset/`.
 
 Rescued from the pre-Xcode-project version of this app (`build.sh` + `swiftc`

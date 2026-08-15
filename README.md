@@ -144,8 +144,9 @@ xcodebuild -project BatteryMonitor.xcodeproj -scheme BatteryMonitor \
 
 That command is the portable, unsigned compile check for public checkouts.
 Maintainer setup, tests, fixed paths, signing rules, UserTest handling and local
-release verification are defined only in [`QA-RUNBOOK.md`](QA-RUNBOOK.md); read
-it in full before running any signed build or test.
+release verification are defined only in [`QA-RUNBOOK.md`](QA-RUNBOOK.md). Before
+running any signed build or test, read its nine hard boundaries, then open the
+`Docs/qa/` shard its router points at.
 
 Built-in copy is maintained by page and section under `Localization/Sources/`.
 Run `python3 Localization/build-language-packs.py write` to generate the ten

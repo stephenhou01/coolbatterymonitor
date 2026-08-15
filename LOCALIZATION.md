@@ -183,7 +183,7 @@ python3 Localization/build-language-packs.py check
 
 第二条命令属于维护者本机运行型测试，需要被 Git 忽略的
 `QATests/Personal/Config/QAConfig.local.plist`；没有本机 QA 配置的公开仓库检出只运行第一条静态检查。
-固定路径、签名和运行边界以 `QA-RUNBOOK.md` 为准。
+固定路径、签名和运行边界以 `QA-RUNBOOK.md` 速查九条与命中的 `Docs/qa/` 分片为准。
 
 发布前完整验证：
 
