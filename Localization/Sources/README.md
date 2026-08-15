@@ -31,4 +31,4 @@ python3 Localization/build-language-packs.py check
 
 每个 key 必须恰好提供 `manifest.json` 声明的十种非空译文。字面百分号写 `%%`；真实 C 格式符和 `{name}` 命名占位符必须与英文保持兼容。
 
-完整规则见项目根目录 `LOCALIZATION.md`。
+硬规则见项目根目录 `LOCALIZATION.md` 速查五条，具体流程见 `Docs/l10n/` 分片。

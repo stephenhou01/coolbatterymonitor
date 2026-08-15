@@ -43,6 +43,7 @@ ACTIVE_TEXT = (
     "README.md",
     "README.zh-CN.md",
     "LOCALIZATION.md",
+    "PRODUCT-SCREENSHOTS.md",
     "Tools/README.md",
     "Scripts/verify-release-app.sh",
     "QATests/TestKit/Scripts/build-user-test.sh",
@@ -77,6 +78,10 @@ SHARD_DIRS = {
     # QA 手册同样按渐进式披露拆分：QA-RUNBOOK.md 只留硬边界速查与路由表，
     # 正文在 Docs/qa/。纳入此表后分片自动获得体量、路由可达性与过期路径三项检查。
     "QA-RUNBOOK.md": "Docs/qa",
+    # 本地化手册同样分层：LOCALIZATION.md 只留硬规则速查与路由，正文在 Docs/l10n/。
+    "LOCALIZATION.md": "Docs/l10n",
+    # 截图手册同样分层；此前它完全不在任何检查列表里，正文不受过期路径扫描。
+    "PRODUCT-SCREENSHOTS.md": "Docs/screenshots",
 }
 SHARD_MAX_BYTES = 13_000
 INDEX_MAX_BYTES = 6_000

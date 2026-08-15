@@ -46,10 +46,11 @@ if [ "$build_entrypoint_writes" -ne 1 ] \
     exit 1
 fi
 # QA 正文已拆到 Docs/qa/ 分片，禁词扫描必须跟着覆盖分片，否则拆分会静默削弱这道守卫。
+# Docs/screenshots/ 一并纳入：截图流程直接操作固定 UserTest，同样可能写进旧测试 App 名。
 qa_doc_files=(QA-RUNBOOK.md AGENTS.md)
 while IFS= read -r qa_shard; do
     qa_doc_files+=("$qa_shard")
-done < <(find Docs/qa -type f -name '*.md' | sort)
+done < <(find Docs/qa Docs/screenshots -type f -name '*.md' | sort)
 if [ "${#qa_doc_files[@]}" -lt 3 ]; then
     echo "未找到 Docs/qa 分片；QA 文档禁词扫描覆盖面不完整" >&2
     exit 1
