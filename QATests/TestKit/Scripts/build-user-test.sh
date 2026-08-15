@@ -84,6 +84,28 @@ while [ "$#" -gt 0 ]; do
     esac
 done
 
+# 报告口径必须来自产物，不来自参数：--source-app 模式下 --configuration 从不参与构建，
+# 只喂给收尾的展示行。传入 Debug 产物却不带该参数时，脚本会如实打印错误的构建类型。
+# 因此在这里改为从产物路径推断，并忽略同时传入的 --configuration。
+configuration_origin="参数"
+if [ -n "$source_app" ]; then
+    case "$source_app" in
+        */Build/Products/Release*|*/Release/*)
+            configuration="Release"
+            configuration_origin="据产物路径"
+            ;;
+        */Build/Products/Debug*|*/Debug/*)
+            configuration="Debug"
+            configuration_origin="据产物路径"
+            ;;
+        *)
+            # 无法从产物确认时保留参数值（下游只接受 Debug / Release），但在报告里
+            # 明确标注未经产物证实，不把参数当成已核实的事实。
+            configuration_origin="参数，未能从产物路径证实"
+            ;;
+    esac
+fi
+
 source "$TESTKIT/Scripts/load-qa-config.sh"
 load_battery_monitor_qa_config
 TEAM_ID="$QA_TEAM_ID"
@@ -106,6 +128,8 @@ done
 
 lock_acquired=false
 lock_is_held=${BATTERYMONITOR_AUTOMATION_LOCK_HELD:-0}
+# 见 run-test-app.sh 同名哨兵：set -u 致命错误经 EXIT trap 后 $? 为 0，会被报成成功。
+SCRIPT_COMPLETED=false
 
 release_lock() {
     if [ "$lock_acquired" = true ]; then
@@ -118,6 +142,10 @@ release_lock_on_exit() {
     local status=$?
     trap - EXIT
     release_lock
+    if [ "$SCRIPT_COMPLETED" != true ] && [ "$status" -eq 0 ]; then
+        echo "脚本未走到正常结尾却报告成功（通常是 set -u 未定义变量或被信号中断）；按失败处理。" >&2
+        status=1
+    fi
     exit "$status"
 }
 
@@ -202,6 +230,7 @@ preflight() {
 
 preflight
 if [ "$preflight_only" = true ]; then
+    SCRIPT_COMPLETED=true
     exit 0
 fi
 
@@ -305,7 +334,23 @@ for locale in "${TEST_LOCALES[@]}"; do
 done
 
 echo "▸ 使用固定开发身份签名"
-codesign --force --deep --options runtime \
+# 不用 --deep 签名：Apple 只推荐 --deep 用于 verify，用于签名会让整包 CDHash 每次
+# 必变，run-test-app.sh 的 CDHash 基线因此永远无法跨运行复用。按 inside-out 顺序
+# 先签嵌套 Mach-O（Debug 构建有 __preview.dylib / BatteryMonitor.debug.dylib，
+# Release 静态链接通常一个都没有），再签 bundle 本身。
+nested_signed=0
+while IFS= read -r nested; do
+    codesign --force --options runtime --sign "$SIGN_IDENTITY" --timestamp=none "$nested"
+    nested_signed=$((nested_signed + 1))
+done < <(find "$TARGET_APP/Contents" -type f \
+    \( -name '*.dylib' -o -name '*.so' \) | sort)
+while IFS= read -r nested_bundle; do
+    codesign --force --options runtime --sign "$SIGN_IDENTITY" --timestamp=none "$nested_bundle"
+    nested_signed=$((nested_signed + 1))
+done < <(find "$TARGET_APP/Contents" -type d \
+    \( -name '*.framework' -o -name '*.xpc' -o -name '*.appex' \) | sort)
+echo "  已单独签名的嵌套项：$nested_signed"
+codesign --force --options runtime \
     --entitlements "$ENTITLEMENTS" \
     --sign "$SIGN_IDENTITY" --timestamp=none "$TARGET_APP"
 
@@ -355,7 +400,7 @@ else
 fi
 
 echo "  路径：$TARGET_APP"
-echo "  构建：$configuration $target_marketing ($target_build)"
+echo "  构建：${configuration}（${configuration_origin}） $target_marketing ($target_build)"
 echo "  架构：$target_archs"
 echo "  签名：$actual_authority / Team $actual_team"
 if [ -n "$backup_app" ]; then
@@ -381,3 +426,4 @@ else
 fi
 
 echo "✅ 固定 BatteryMonitor UserTest App 已更新并验证"
+SCRIPT_COMPLETED=true

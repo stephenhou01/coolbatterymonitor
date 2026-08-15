@@ -166,7 +166,7 @@ rg -n 'TypeName|memberName' BatteryMonitor QATests/TestKit
 | `Scripts/generate-system-field-catalog.py` | 用外部 workbook JSON 重建系统字段 catalog |
 | `Scripts/check-doc-maps.py` | 校验入口大小、地图覆盖、feature ID、路径与符号锚点 |
 
-完整 QA 安全边界只见 `QA-RUNBOOK.md`；本地化完整流程只见 `LOCALIZATION.md`。
+QA 硬边界与分片路由见 `QA-RUNBOOK.md`，正文分片在 `Docs/qa/`（`directories.md`、`user-test.md`、`build-and-verify.md`、`reporting.md`）；本地化完整流程只见 `LOCALIZATION.md`。
 
 ## 常见改动路由
 
@@ -177,7 +177,7 @@ rg -n 'TypeName|memberName' BatteryMonitor QATests/TestKit
 | 新增菜单栏指标 | `feature:menu.metrics` |
 | 新增跨刷新状态 | `BatteryService`；先确认不能由 `DashboardMetricSnapshot` 随取随算 |
 | 修改用户可见文案 | 完整阅读 `LOCALIZATION.md`，只改 `Localization/Sources/` |
-| 修改 QA、构建或运行 | 完整阅读唯一 `QA-RUNBOOK.md` |
+| 修改 QA、构建或运行 | `QA-RUNBOOK.md` 速查九条，再打开命中的 `Docs/qa/` 分片 |
 | 新增动效 | `AppTheme+Cyber.swift` 和 `PowerFlowEdge.swift`；必须处理 Reduce Motion、窗口不可见与暂停刷新 |
 
 ## 维护约定

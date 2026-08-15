@@ -74,6 +74,9 @@ ENTRY_MAX_BYTES = 12_000
 SHARD_DIRS = {
     "UI-MAP.md": "Docs/ui",
     "FEATURE-MAP.md": "Docs/feature",
+    # QA 手册同样按渐进式披露拆分：QA-RUNBOOK.md 只留硬边界速查与路由表，
+    # 正文在 Docs/qa/。纳入此表后分片自动获得体量、路由可达性与过期路径三项检查。
+    "QA-RUNBOOK.md": "Docs/qa",
 }
 SHARD_MAX_BYTES = 13_000
 INDEX_MAX_BYTES = 6_000

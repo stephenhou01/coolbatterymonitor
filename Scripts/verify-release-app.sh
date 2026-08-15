@@ -5,7 +5,10 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 ROOT=$(pwd)
 TEST_SCRIPTS="$ROOT/QATests/TestKit/Scripts"
-DERIVED_DATA="$ROOT/QATests/Run/ReleaseCheck/DerivedData"
+# 与 build-user-test.sh 共用同一个 DerivedData 根。此前两者各用一个，同一份 Release
+# 被编进两个互不相通的缓存（UserTestBuild 823M + ReleaseCheck 460M），每次发布验证
+# 都白编一轮。统一后 xcodebuild 的增量缓存在两个脚本之间复用。
+DERIVED_DATA="$ROOT/QATests/Run/UserTestBuild/DerivedData"
 
 # 用 grep -E 而不是 rg：ripgrep 不是这台机器上装着的东西，而以前预检要求它，导致整个
 # 脚本从第一行就退出。交互 shell 里 `command -v rg` 看着有，那是 Claude Code 注入的
@@ -18,8 +21,11 @@ for tool in xcodebuild swiftc python3 plutil grep git lipo sips; do
 done
 
 echo "▸ 检查测试脚本安全边界"
-if grep -nE -- '(^|[;&|[:space:]])rm[[:space:]]' "$TEST_SCRIPTS/run-test-app.sh"; then
-    echo "测试脚本仍含 rm；固定测试入口只允许带存在性检查的单目标 unlink" >&2
+# 禁 rm 必须覆盖全部 TestKit 脚本，不只测试入口：build-user-test.sh 是唯一会整包
+# mv/替换 App 的脚本，此前既不受这道检查也不受入口检查，合规全靠运气。
+if find "$TEST_SCRIPTS" -type f -name '*.sh' -print0 \
+    | xargs -0 grep -nE -- '(^|[;&|[:space:]])rm[[:space:]]'; then
+    echo "TestKit 脚本仍含 rm；只允许带存在性检查的单目标 unlink 或确认为空后的 rmdir" >&2
     exit 1
 fi
 if grep -nE -- '\$HOME/Library/Application Support/BatteryMonitor' "$TEST_SCRIPTS/run-test-app.sh"; then
@@ -39,14 +45,23 @@ if [ "$build_entrypoint_writes" -ne 1 ] \
     echo "身份构建脚本必须且只能把 CFBundleExecutable 写成一次固定 BatteryMonitor-UserTest" >&2
     exit 1
 fi
+# QA 正文已拆到 Docs/qa/ 分片，禁词扫描必须跟着覆盖分片，否则拆分会静默削弱这道守卫。
+qa_doc_files=(QA-RUNBOOK.md AGENTS.md)
+while IFS= read -r qa_shard; do
+    qa_doc_files+=("$qa_shard")
+done < <(find Docs/qa -type f -name '*.md' | sort)
+if [ "${#qa_doc_files[@]}" -lt 3 ]; then
+    echo "未找到 Docs/qa 分片；QA 文档禁词扫描覆盖面不完整" >&2
+    exit 1
+fi
 if grep -nE -- 'BatteryMonitor-QAHost|QATests/Run/AutomationHost' \
-    "$TEST_SCRIPTS/run-test-app.sh" QA-RUNBOOK.md AGENTS.md; then
+    "$TEST_SCRIPTS/run-test-app.sh" "${qa_doc_files[@]}"; then
     echo "仍存在第二测试 App 或旧 AutomationHost 引用；项目只允许固定 UserTest" >&2
     exit 1
 fi
 legacy_automation_name=$(printf 'BatteryMonitor-UserTest\122\165\156\156\145\162')
 if grep -R -nF -- "$legacy_automation_name" \
-    "$TEST_SCRIPTS" QATests/TestKit/Sources QA-RUNBOOK.md CODE-MAP.md AGENTS.md; then
+    "$TEST_SCRIPTS" QATests/TestKit/Sources CODE-MAP.md "${qa_doc_files[@]}"; then
     echo "仍存在旧自动化程序名称；测试身份只允许 BatteryMonitor-UserTest" >&2
     exit 1
 fi
@@ -124,7 +139,8 @@ for size in 16 32 64 128 256 512 1024; do
     test "$height" = "$size"
     test "$alpha" = "yes"
 done
-"$TEST_SCRIPTS/run-test-app.sh" icon
+# AppIcon 透明度的运行型检查只读源 PNG，与 App 包内容无关，因此不在这里触发
+# 一次 Debug 全量构建；它与后面的 mainmetrics / l10n 一起复用已更新的固定 UserTest。
 
 echo "▸ 检查 plist 与语言包"
 plutil -lint ExportOptions.plist BatteryMonitor/BatteryMonitor.entitlements \
@@ -340,7 +356,10 @@ PY
 echo "▸ 更新固定 UserTest App（开发签名，不启动）"
 "$TEST_SCRIPTS/build-user-test.sh" --source-app "$app" --configuration Release --no-launch
 
-echo "▸ 运行逻辑与本地化测试"
+echo "▸ 运行图标、逻辑与本地化测试"
+# 本地化门禁已在上面执行过一次，三个阶段不再各跑一遍（原先一次验证共跑 4 次）。
+export BATTERYMONITOR_L10N_GATE_DONE=1
+BATTERYMONITOR_REUSE_USER_TEST=1 "$TEST_SCRIPTS/run-test-app.sh" icon
 BATTERYMONITOR_REUSE_USER_TEST=1 "$TEST_SCRIPTS/run-test-app.sh" mainmetrics
 BATTERYMONITOR_REUSE_USER_TEST=1 "$TEST_SCRIPTS/run-test-app.sh" l10n
 
