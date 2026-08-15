@@ -162,6 +162,7 @@ rg -n 'TypeName|memberName' BatteryMonitor QATests/TestKit
 | `QATests/TestKit/Scripts/run-test-app.sh` | 在 App 外固定路径编译、签名、运行并清理同名 `BatteryMonitor-UserTest` 自动化程序；以 plist、主程序哈希和 App CDHash 断言固定 UserTest 全程不变 |
 | `QATests/TestKit/Scripts/build-user-test.sh` | 固定 UserTest 的预检、构建、安装、签名与启动 |
 | `QATests/TestKit/Scripts/load-qa-config.sh` | 安全读取本机 plist，不把它当 shell 执行 |
+| `QATests/TestKit/Scripts/lib-automation.sh` | QA 脚本共享函数：进程查找、优雅停止、工具预检、十语言显示名断言；消除 run-test-app 与 build-user-test 之间已语义漂移的重复实现 |
 | `Scripts/verify-release-app.sh` | 本地发布前完整验证；不归档、不上传 |
 | `Scripts/generate-system-field-catalog.py` | 用外部 workbook JSON 重建系统字段 catalog |
 | `Scripts/check-doc-maps.py` | 校验入口大小、地图覆盖、feature ID、路径与符号锚点 |

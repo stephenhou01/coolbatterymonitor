@@ -84,12 +84,12 @@ case "$PHASE" in
         ;;
 esac
 
-for tool in swiftc codesign spctl plutil grep python3 tee tail awk find mkdir ps rmdir shasum sleep unlink; do
-    if ! command -v "$tool" >/dev/null 2>&1; then
-        echo "缺少工具：$tool" >&2
-        exit 1
-    fi
-done
+# 共享函数必须先 source：下面的工具预检就用它。
+source "$TESTKIT/Scripts/lib-automation.sh"
+
+battery_monitor_require_tools \
+    swiftc codesign spctl plutil grep python3 tee tail awk find mkdir ps rmdir shasum sleep unlink \
+    || exit 1
 
 source "$TESTKIT/Scripts/load-qa-config.sh"
 load_battery_monitor_qa_config
@@ -380,36 +380,11 @@ assert_fixed_identity "身份基线锁定" full
 mkdir -p "$LOGS" "$OVERRIDE" "$AUTOMATION_DIR"
 
 running_pids() {
-    ps -axo pid=,command= | awk -v expected="$EXECUTABLE" '
-        {
-            pid = $1
-            sub(/^[[:space:]]*[0-9]+[[:space:]]+/, "", $0)
-            if ($0 == expected || index($0, expected " ") == 1) print pid
-        }
-    '
+    battery_monitor_running_pids "$EXECUTABLE"
 }
 
 stop_automation_executable() {
-    local pids pid attempt
-    pids=$(running_pids)
-    if [ -z "$pids" ]; then
-        return 0
-    fi
-
-    echo "▸ 关闭旧 BatteryMonitor-UserTest 自动化程序"
-    for pid in $pids; do
-        kill "$pid" 2>/dev/null || true
-    done
-
-    for attempt in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20; do
-        if [ -z "$(running_pids)" ]; then
-            return 0
-        fi
-        sleep 0.1
-    done
-
-    echo "BatteryMonitor-UserTest 自动化程序未能正常退出；停止后续测试。" >&2
-    return 1
+    battery_monitor_stop_process "$EXECUTABLE" "BatteryMonitor-UserTest 自动化程序" 0.1 20
 }
 
 prepare_fixed_app() {

@@ -106,6 +106,7 @@ if [ -n "$source_app" ]; then
     esac
 fi
 
+source "$TESTKIT/Scripts/lib-automation.sh"
 source "$TESTKIT/Scripts/load-qa-config.sh"
 load_battery_monitor_qa_config
 TEAM_ID="$QA_TEAM_ID"
@@ -119,12 +120,10 @@ case "$configuration" in
         ;;
 esac
 
-for tool in awk basename cat codesign date dirname ditto grep kill lipo mkdir mv open plutil ps rmdir security sleep spctl tr xcodebuild; do
-    if ! command -v "$tool" >/dev/null 2>&1; then
-        echo "缺少工具：$tool" >&2
-        exit 1
-    fi
-done
+battery_monitor_require_tools \
+    awk basename cat codesign date dirname ditto grep kill lipo mkdir mv open plutil ps rmdir \
+    security shasum sleep spctl tr xcodebuild \
+    || exit 1
 
 lock_acquired=false
 lock_is_held=${BATTERYMONITOR_AUTOMATION_LOCK_HELD:-0}
@@ -165,41 +164,11 @@ else
 fi
 
 running_pids() {
-    ps -axo pid=,command= | awk -v expected="$TARGET_EXECUTABLE" '
-        {
-            pid = $1
-            sub(/^[[:space:]]*[0-9]+[[:space:]]+/, "", $0)
-            if ($0 == expected) print pid
-        }
-    '
+    battery_monitor_running_pids "$TARGET_EXECUTABLE"
 }
 
 stop_running_usertest() {
-    local pids pid remaining
-
-    pids=$(running_pids)
-    if [ -z "$pids" ]; then
-        return
-    fi
-
-    echo "▸ 正常退出固定 UserTest App（PID: $(echo "$pids" | tr '\n' ' ')）"
-    while IFS= read -r pid; do
-        [ -n "$pid" ] || continue
-        kill -TERM "$pid" 2>/dev/null || true
-    done <<<"$pids"
-
-    for _ in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20; do
-        remaining=$(running_pids)
-        if [ -z "$remaining" ]; then
-            echo "  固定 UserTest App 已退出"
-            return
-        fi
-        sleep 0.25
-    done
-
-    echo "固定 UserTest App 收到正常退出信号后仍在运行（PID: $(echo "$remaining" | tr '\n' ' ')）。" >&2
-    echo "为避免数据损坏，脚本不会强制结束；请人工退出后重试。" >&2
-    exit 1
+    battery_monitor_stop_process "$TARGET_EXECUTABLE" "固定 UserTest App" 0.25 20 || exit 1
 }
 
 preflight() {
@@ -305,54 +274,83 @@ rollback_replacement() {
 }
 trap rollback_replacement EXIT
 
-echo "▸ 原位更新固定 UserTest App"
-if [ -e "$TARGET_APP" ]; then
-    backup_app="$trash_root/BatteryMonitor-UserTest-replaced-${replacement_stamp}-$$.app"
-    test ! -e "$backup_app" || { echo "废纸篓备份目标已存在：$backup_app" >&2; exit 1; }
-    mv "$TARGET_APP" "$backup_app"
-fi
-ditto "$source_app" "$TARGET_APP"
-
-echo "▸ 固定 UserTest 内部身份"
-copied_executable="$TARGET_APP/Contents/MacOS/$SOURCE_EXECUTABLE_NAME"
+# 增量跳过：源产物与已安装的固定 UserTest 完全对应时，跳过 45MB ditto、24 次 plist
+# 重写与整包重签名。这个跳过在去掉 --deep 签名之后才成立——此前整包 CDHash 每次必变。
+# 摘要必须覆盖整包内容而不只是主程序：Debug 下主程序只是 stub，而改文案只动
+# Contents/Resources/Languages/*.json，只哈希 MacOS 会误判为「无变化」。
+# 验证部分（codesign --verify、spctl、全部身份断言）一律照跑，只省重复的写操作。
 target_plist="$TARGET_APP/Contents/Info.plist"
-test -x "$copied_executable" || { echo "复制后缺少源可执行文件：$copied_executable" >&2; exit 1; }
-test ! -e "$TARGET_EXECUTABLE" || { echo "目标测试可执行文件已意外存在：$TARGET_EXECUTABLE" >&2; exit 1; }
-mv "$copied_executable" "$TARGET_EXECUTABLE"
-# This is the one-time construction of a fresh fixed UserTest identity. Once
-# this script completes, run-test-app.sh may only read and assert this field;
-# automation is never allowed to replace CFBundleExecutable.
-plutil -replace CFBundleDisplayName -string "$TEST_APP_NAME" "$target_plist"
-plutil -replace CFBundleName -string "$TEST_APP_NAME" "$target_plist"
-plutil -replace CFBundleExecutable -string "$TEST_APP_NAME" "$target_plist"
-plutil -replace CFBundleIdentifier -string "$BUNDLE_ID" "$target_plist"
-for locale in "${TEST_LOCALES[@]}"; do
-    localized_plist="$TARGET_APP/Contents/Resources/$locale.lproj/InfoPlist.strings"
-    test -f "$localized_plist" || { echo "UserTest 缺少 $locale InfoPlist.strings" >&2; exit 1; }
-    /usr/libexec/PlistBuddy -c "Set :CFBundleDisplayName $TEST_APP_NAME" "$localized_plist"
-    /usr/libexec/PlistBuddy -c "Set :CFBundleName $TEST_APP_NAME" "$localized_plist"
-done
+install_stamp="$RUN_ROOT/UserTest/install-stamp.txt"
+source_digest=$(find "$source_app" -type f | sort | tr '\n' '\0' \
+    | xargs -0 shasum -a 256 | shasum -a 256 | awk '{print $1}')
+test -n "$source_digest"
+identity_digest=$(printf '%s' "$SIGN_IDENTITY" | shasum -a 256 | awk '{print $1}' | cut -c1-16)
+expected_stamp="v1 $source_digest $marketing_version $build_number $configuration $identity_digest"
+skip_install=false
+if [ -f "$install_stamp" ] \
+    && [ "$(cat "$install_stamp")" = "$expected_stamp" ] \
+    && [ -x "$TARGET_EXECUTABLE" ] \
+    && [ -f "$TARGET_APP/Contents/Info.plist" ]; then
+    skip_install=true
+fi
 
-echo "▸ 使用固定开发身份签名"
-# 不用 --deep 签名：Apple 只推荐 --deep 用于 verify，用于签名会让整包 CDHash 每次
-# 必变，run-test-app.sh 的 CDHash 基线因此永远无法跨运行复用。按 inside-out 顺序
-# 先签嵌套 Mach-O（Debug 构建有 __preview.dylib / BatteryMonitor.debug.dylib，
-# Release 静态链接通常一个都没有），再签 bundle 本身。
-nested_signed=0
-while IFS= read -r nested; do
-    codesign --force --options runtime --sign "$SIGN_IDENTITY" --timestamp=none "$nested"
-    nested_signed=$((nested_signed + 1))
-done < <(find "$TARGET_APP/Contents" -type f \
-    \( -name '*.dylib' -o -name '*.so' \) | sort)
-while IFS= read -r nested_bundle; do
-    codesign --force --options runtime --sign "$SIGN_IDENTITY" --timestamp=none "$nested_bundle"
-    nested_signed=$((nested_signed + 1))
-done < <(find "$TARGET_APP/Contents" -type d \
-    \( -name '*.framework' -o -name '*.xpc' -o -name '*.appex' \) | sort)
-echo "  已单独签名的嵌套项：$nested_signed"
-codesign --force --options runtime \
-    --entitlements "$ENTITLEMENTS" \
-    --sign "$SIGN_IDENTITY" --timestamp=none "$TARGET_APP"
+if [ "$skip_install" = true ]; then
+    echo "▸ 源产物与已安装固定 UserTest 一致，跳过复制、身份重写与重签名"
+    echo "  依据：$install_stamp"
+    # 跳过意味着没有进行中的替换：目标已处于期望状态。必须在此标记完成，
+    # 否则 rollback_replacement 会把完好的 App 当作「未完成的新 App」移进废纸篓，
+    # 而跳过路径没有 backup_app 可用于恢复。
+    replacement_complete=true
+else
+    echo "▸ 原位更新固定 UserTest App"
+    if [ -e "$TARGET_APP" ]; then
+        backup_app="$trash_root/BatteryMonitor-UserTest-replaced-${replacement_stamp}-$$.app"
+        test ! -e "$backup_app" || { echo "废纸篓备份目标已存在：$backup_app" >&2; exit 1; }
+        mv "$TARGET_APP" "$backup_app"
+    fi
+    ditto "$source_app" "$TARGET_APP"
+
+    echo "▸ 固定 UserTest 内部身份"
+    copied_executable="$TARGET_APP/Contents/MacOS/$SOURCE_EXECUTABLE_NAME"
+    test -x "$copied_executable" || { echo "复制后缺少源可执行文件：$copied_executable" >&2; exit 1; }
+    test ! -e "$TARGET_EXECUTABLE" || { echo "目标测试可执行文件已意外存在：$TARGET_EXECUTABLE" >&2; exit 1; }
+    mv "$copied_executable" "$TARGET_EXECUTABLE"
+    # This is the one-time construction of a fresh fixed UserTest identity. Once
+    # this script completes, run-test-app.sh may only read and assert this field;
+    # automation is never allowed to replace CFBundleExecutable.
+    plutil -replace CFBundleDisplayName -string "$TEST_APP_NAME" "$target_plist"
+    plutil -replace CFBundleName -string "$TEST_APP_NAME" "$target_plist"
+    plutil -replace CFBundleExecutable -string "$TEST_APP_NAME" "$target_plist"
+    plutil -replace CFBundleIdentifier -string "$BUNDLE_ID" "$target_plist"
+    for locale in "${TEST_LOCALES[@]}"; do
+        localized_plist="$TARGET_APP/Contents/Resources/$locale.lproj/InfoPlist.strings"
+        test -f "$localized_plist" || { echo "UserTest 缺少 $locale InfoPlist.strings" >&2; exit 1; }
+        /usr/libexec/PlistBuddy -c "Set :CFBundleDisplayName $TEST_APP_NAME" "$localized_plist"
+        /usr/libexec/PlistBuddy -c "Set :CFBundleName $TEST_APP_NAME" "$localized_plist"
+    done
+
+    echo "▸ 使用固定开发身份签名"
+    # 不用 --deep 签名：Apple 只推荐 --deep 用于 verify，用于签名会让整包 CDHash 每次
+    # 必变，run-test-app.sh 的 CDHash 基线因此永远无法跨运行复用。按 inside-out 顺序
+    # 先签嵌套 Mach-O（Debug 构建有 __preview.dylib / BatteryMonitor.debug.dylib，
+    # Release 静态链接通常一个都没有），再签 bundle 本身。
+    nested_signed=0
+    while IFS= read -r nested; do
+        codesign --force --options runtime --sign "$SIGN_IDENTITY" --timestamp=none "$nested"
+        nested_signed=$((nested_signed + 1))
+    done < <(find "$TARGET_APP/Contents" -type f \
+        \( -name '*.dylib' -o -name '*.so' \) | sort)
+    while IFS= read -r nested_bundle; do
+        codesign --force --options runtime --sign "$SIGN_IDENTITY" --timestamp=none "$nested_bundle"
+        nested_signed=$((nested_signed + 1))
+    done < <(find "$TARGET_APP/Contents" -type d \
+        \( -name '*.framework' -o -name '*.xpc' -o -name '*.appex' \) | sort)
+    echo "  已单独签名的嵌套项：$nested_signed"
+    codesign --force --options runtime \
+        --entitlements "$ENTITLEMENTS" \
+        --sign "$SIGN_IDENTITY" --timestamp=none "$TARGET_APP"
+    printf '%s\n' "$expected_stamp" >"$install_stamp"
+fi
 
 echo "▸ 验证 Bundle、版本、架构和签名"
 codesign --verify --deep --strict --verbose=2 "$TARGET_APP"

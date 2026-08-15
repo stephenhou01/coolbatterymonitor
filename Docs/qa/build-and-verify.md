@@ -29,6 +29,13 @@
 
 预检只允许精确识别固定 UserTest 可执行路径，发送正常退出信号并最多等待 5 秒；仍未退出就停止，不得升级成强制结束，也不得误停 App 外自动化程序或其他命令行进程。
 
+源产物与已安装的固定 UserTest 完全对应时，构建脚本跳过 45MB 复制、24 次 plist 重写与
+整包重签名，只保留验证：`codesign --verify`、`spctl` 与全部身份断言一律照跑。判据是
+`QATests/Run/UserTest/install-stamp.txt` 里记录的「源 App 整包内容摘要 + 版本号 + 构建号 +
+配置 + 签名身份摘要」。摘要必须覆盖整包：Debug 下主程序只是 stub，而改文案只动
+`Contents/Resources/Languages/*.json`，只哈希主程序会误判为无变化。删除该 stamp 会强制
+下一次完整重装，任何字段不符也一样。
+
 只改文档、只做静态检查或脚本语法检查、以及 TestKit 自身夹具编译，不触发 UserTest 更新。完成 App 源码编辑并成功构建后，维护者机器应使用 `--launch` 启动固定 App；`spctl rejected` 本身不阻断，安全软件实际阻止启动时必须如实报告。
 
 ## 本地化与发布验证
