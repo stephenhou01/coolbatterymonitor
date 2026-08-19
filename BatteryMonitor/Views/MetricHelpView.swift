@@ -155,6 +155,45 @@ struct MetricTrendChart: View {
                         .lineStyle(StrokeStyle(lineWidth: 1, dash: [4, 4]))
                 }
 
+                // Sits outside the ForEach on purpose, so it joins no `series`
+                // and Charts draws no line to it. Putting it in as a
+                // single-element segment would instead have it picked up by the
+                // generic PointMark above, given a bucket-style annotation, and
+                // counted into `nearestTrendPoint`, `trendXAxisTickDates` and
+                // `chartWidth` — all of which treat it as a mean bucket, which
+                // is exactly what it is not.
+                if let current = trend.currentValue, let currentAt = trend.currentTimestamp {
+                    PointMark(
+                        x: .value("Current time", currentAt),
+                        y: .value("Current value", current)
+                    )
+                    .foregroundStyle(trend.tint)
+                    .symbol(.diamond)
+                    .symbolSize(44)
+                    .annotation(
+                        position: .top,
+                        alignment: .center,
+                        spacing: 4,
+                        overflowResolution: .init(x: .fit(to: .chart), y: .fit(to: .chart))
+                    ) {
+                        Text(
+                            trend.unit.isEmpty
+                                ? trend.formattedValue(current)
+                                : "\(trend.formattedValue(current)) \(trend.unit)"
+                        )
+                        .font(.system(size: 8.5, weight: .bold, design: .monospaced))
+                        .foregroundStyle(trend.tint)
+                        .monospacedDigit()
+                        .fixedSize()
+                        .padding(.horizontal, 4)
+                        .padding(.vertical, 2)
+                        .background(RoundedRectangle(cornerRadius: 5)
+                            .fill(AppTheme.surfaceRaised.opacity(0.92)))
+                        .overlay(RoundedRectangle(cornerRadius: 5)
+                            .stroke(trend.tint.opacity(0.5)))
+                    }
+                }
+
                 if let hovered = hoveredPoint {
                     RuleMark(x: .value("Hovered", hovered.timestamp))
                         .foregroundStyle(trend.tint.opacity(0.5))
@@ -212,8 +251,13 @@ struct MetricTrendChart: View {
     /// Power reads from zero so "half the wattage" looks like half. Temperature
     /// gets a padded window around its own range instead, because a 0℃ floor
     /// would render every real swing as a flat line.
+    /// `chartYScale` clips rather than scrolls, so the current-value mark has to
+    /// be inside the domain or it renders pinned to the plot edge. Folded in the
+    /// same way `ceiling` already is: a 918 mA peak of bucket means with a
+    /// 1,835 mA current reading has to scale to 1,835, even though that pushes
+    /// the mean line into the lower half of the plot.
     private var domain: ClosedRange<Double> {
-        let values = trend.points.map(\.value)
+        let values = trend.points.map(\.value) + [trend.currentValue].compactMap { $0 }
         let peak = max(values.max() ?? 0, trend.ceiling ?? 0)
         guard !trend.baselineAtZero else {
             return 0...(max(peak, 1) * 1.08)
@@ -504,6 +548,8 @@ struct MetricHelpDrawer: View {
             preservesSourceSegments: trend.preservesSourceSegments,
             baselineAtZero: trend.baselineAtZero,
             presentation: trend.presentation,
+            currentValue: trend.currentValue,
+            currentTimestamp: trend.currentTimestamp,
             waitingText: trend.waitingText
         )
         return VStack(alignment: .leading, spacing: 9) {
@@ -548,6 +594,11 @@ struct MetricHelpDrawer: View {
                 if visibleTrend.latestText.hasSuffix(" E")
                     || visibleTrend.points.contains(where: { $0.quality != .measured }) {
                     Text(dashboardText("p.trend_estimated_marker_note"))
+                }
+                // Names the diamond without inventing a string: the mark is the
+                // same number as the "current result" row above it.
+                if visibleTrend.isPlottable, visibleTrend.currentValue != nil {
+                    Text("◆ \(dashboardText("p.help_current"))")
                 }
             }
             .font(.system(size: 9.5))

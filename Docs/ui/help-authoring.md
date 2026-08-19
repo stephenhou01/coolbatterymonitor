@@ -28,3 +28,4 @@
 ## 指标卡趋势折线硬规格（自 AGENTS.md 外迁）
 
 - 指标卡 `?` 折线每点常驻“数值 + 单位”；稳定/实测不标质量，预估/短缺口拟合加 `E`，有 `E` 时图下注明其为预估。10/20/40 点横向滚动且标签不重叠；X 轴按真实桶持续标时并保留末尾，1 小时/24 小时视口不得只剩一个时间。最高点标签向下、最低点向上并避让边界，不得裁切。悬停只吸附真实采样/封闭桶；精度和单位由 `MetricHelpTrend` 定义，View 不另写口径。电量帮助另将 `AppleRawCurrentCapacity` 与 `AppleRawMaxCapacity` 分成两张 mAh 趋势图。
+- 折线只画封闭桶均值，开放桶按设计排除，所以折线末点结构性落后当前值 1～2 分钟，且桶内均值会稀释桶中途才到的新读数（实测卡片 1,835 mA 对折线末点 918 mA，即 `(1835+0)/2`）。最新读数由 `MetricHelpTrend.currentValue` / `currentTimestamp` 承载，在 `Chart` 内、`ForEach` 外画成**不参与 `series`、因此不连线**的菱形标记点，图下用 `p.help_current` 标明其为当前结果。它必须与卡片顶部 `latestText` 同源取数，必须纳入 `domain` 计算（`chartYScale` 是硬裁剪），且不得进入 `points`、悬停吸附集、`trendXAxisTickDates` 或 `chartWidth`。`trendCard` 逐字段重建 `visibleTrend`，新增趋势字段必须在那里手工透传。

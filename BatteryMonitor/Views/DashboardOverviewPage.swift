@@ -918,7 +918,11 @@ struct DashboardOverviewPage: View {
                            help: { DashboardHelp.timeToFull(s) })
         case .dischargeCurrent:
             overviewMetric(.current, dashboardText("shell.discharge_current"),
-                           milliampsText(s.batteryDischargingCurrentMilliamps),
+                           s.batteryDischargingCurrentMilliamps.map {
+                               DashboardMetricSnapshot.qualifiedCurrentText(
+                                   milliamps: $0, isFitted: s.isBatteryDischargeFitted
+                               )
+                           } ?? "—",
                            AppTheme.chargingCyan,
                            dischargeMetricHint(s, fallbackKey: "p.help_summary_discharging_current"),
                            field: "max(−InstantAmperage / Amperage, 0)",

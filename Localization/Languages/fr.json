@@ -1288,6 +1288,12 @@
     "p.help_average_power_window_end": "Total cumulé à la fin de la fenêtre",
     "p.help_average_power_samples": "Relevés par seconde de la jauge couverts par cette moyenne",
     "p.help_average_power_span": "Temps réel écoulé entre les deux relevés",
-    "shell.measured_watts": "%.1f W · mesurée"
+    "shell.measured_watts": "%.1f W · mesurée",
+    "shell.fitted_watts": "Environ %.1f W · ajustée",
+    "shell.fitted_milliamps": "Environ %d mA · ajustée",
+    "shell.copy_diagnostic_report": "Rapport de diagnostic",
+    "shell.copy_diagnostic_report_hint": "Champs système bruts, leurs types réels et les valeurs qui en découlent. Reste sur cet ordinateur : presse-papiers uniquement.",
+    "shell.copy": "Copier",
+    "shell.copied": "Copié"
   }
 }

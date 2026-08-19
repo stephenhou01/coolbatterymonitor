@@ -1288,6 +1288,12 @@
     "p.help_average_power_window_end": "구간 종료 시점의 누적 전력량",
     "p.help_average_power_samples": "이 평균이 포함하는 게이지의 초당 판독 횟수",
     "p.help_average_power_span": "두 판독값 사이에 실제로 경과한 시간",
-    "shell.measured_watts": "%.1f W · 실측값"
+    "shell.measured_watts": "%.1f W · 실측값",
+    "shell.fitted_watts": "약 %.1f W · 추산값",
+    "shell.fitted_milliamps": "약 %d mA · 추산값",
+    "shell.copy_diagnostic_report": "진단 보고서",
+    "shell.copy_diagnostic_report_hint": "시스템 원시 필드와 실제 타입, 그리고 그로부터 계산한 결과. 클립보드에만 복사되며 전송·저장하지 않습니다.",
+    "shell.copy": "복사",
+    "shell.copied": "복사됨"
   }
 }

@@ -1288,6 +1288,12 @@
     "p.help_average_power_window_end": "窗口结束时的累计用电总量",
     "p.help_average_power_samples": "本次均值覆盖的电量计每秒采样次数",
     "p.help_average_power_span": "两次读数之间的真实间隔时间",
-    "shell.measured_watts": "%.1f W · 实测"
+    "shell.measured_watts": "%.1f W · 实测",
+    "shell.fitted_watts": "约 %.1f W · 拟合值",
+    "shell.fitted_milliamps": "约 %d mA · 拟合值",
+    "shell.copy_diagnostic_report": "诊断报告",
+    "shell.copy_diagnostic_report_hint": "系统原始字段、字段真实类型，以及本机由它们算出的结果。只写入剪贴板，不上传、不落盘。",
+    "shell.copy": "复制",
+    "shell.copied": "已复制"
   }
 }

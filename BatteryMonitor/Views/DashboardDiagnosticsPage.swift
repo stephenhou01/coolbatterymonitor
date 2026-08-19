@@ -30,12 +30,75 @@ struct DashboardDiagnosticsPage: View {
                     .frame(maxWidth: .infinity, minHeight: 260)
                     .modifier(AppTheme.card())
                 }
+                DiagnosticReportCard()
             }
             .frame(maxWidth: 1060)
             .padding(28)
             .frame(maxWidth: .infinity)
         }
         .background(AppTheme.background)
+    }
+}
+
+/// 一键复制诊断报告。刻意只写剪贴板：不落盘就不需要沙盒外写权限，也不给「数据
+/// 仅保存在这台电脑」这句承诺留任何解释空间。
+private struct DiagnosticReportCard: View {
+    @EnvironmentObject private var batteryService: BatteryService
+    @State private var copiedAt: Date?
+
+    private var justCopied: Bool {
+        guard let copiedAt else { return false }
+        return Date().timeIntervalSince(copiedAt) < 3
+    }
+
+    var body: some View {
+        HStack(spacing: 14) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(dashboardText("shell.copy_diagnostic_report"))
+                    .font(.system(size: 12.5, weight: .semibold))
+                    .foregroundStyle(AppTheme.textPrimary)
+                Text(dashboardText("shell.copy_diagnostic_report_hint"))
+                    .font(.system(size: 10.5))
+                    .foregroundStyle(AppTheme.textTertiary)
+            }
+            Spacer()
+            Button {
+                copy()
+            } label: {
+                HStack(spacing: 6) {
+                    Image(systemName: justCopied ? "checkmark" : "doc.on.doc")
+                    Text(dashboardText(justCopied ? "shell.copied" : "shell.copy"))
+                }
+                .font(.system(size: 11.5, weight: .medium))
+            }
+            .buttonStyle(.borderedProminent)
+            .tint(justCopied ? AppTheme.batteryGreen : AppTheme.chargingCyan)
+        }
+        .padding(18)
+        .modifier(AppTheme.card())
+    }
+
+    private func copy() {
+        let text = DiagnosticReport.make(
+            registry: BatteryService.readRegistry(),
+            snapshot: DashboardMetricSnapshot(
+                data: batteryService.batteryData,
+                realtimeData: batteryService.realtimeData
+            ),
+            samples: batteryService.realtimeData,
+            environment: DiagnosticReport.Environment(
+                appVersion: Bundle.main
+                    .object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "?",
+                appBuild: Bundle.main
+                    .object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "?",
+                systemVersion: ProcessInfo.processInfo.operatingSystemVersionString,
+                hardwareModel: BatteryService.hardwareModel(),
+                generatedAt: Date()
+            )
+        )
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(text, forType: .string)
+        copiedAt = Date()
     }
 }
 

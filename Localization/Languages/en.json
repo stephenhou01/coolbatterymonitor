@@ -1288,6 +1288,12 @@
     "p.help_average_power_window_end": "Accumulated total at the end of the window",
     "p.help_average_power_samples": "One-second gauge readings this average covers",
     "p.help_average_power_span": "Real elapsed time between the two readings",
-    "shell.measured_watts": "%.1f W · measured"
+    "shell.measured_watts": "%.1f W · measured",
+    "shell.fitted_watts": "About %.1f W · fitted",
+    "shell.fitted_milliamps": "About %d mA · fitted",
+    "shell.copy_diagnostic_report": "Diagnostic report",
+    "shell.copy_diagnostic_report_hint": "Raw system fields, their real types, and what the app derived from them. Stays on this Mac — copied to the clipboard only.",
+    "shell.copy": "Copy",
+    "shell.copied": "Copied"
   }
 }

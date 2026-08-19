@@ -51,6 +51,8 @@ extension DashboardHelp {
                 points: trendPoints(s, quality: { $0.systemPowerQuality }) {
                     $0.power > 0 ? $0.power : nil
                 },
+                currentValue: s.qualifiedCurrentPowerWatts,
+                currentTimestamp: s.data.lastUpdated,
                 waitingText: trendWaiting()
             )
         )
@@ -364,6 +366,8 @@ extension DashboardHelp {
                 points: trendPoints(s, quality: { $0.chargingPowerQuality }) {
                     chargeWatts($0)
                 },
+                currentValue: s.batteryChargingPowerWatts,
+                currentTimestamp: s.data.lastUpdated,
                 waitingText: trendWaiting()
             )
         )
@@ -410,6 +414,8 @@ extension DashboardHelp {
                 points: trendPoints(s, quality: { $0.batteryPowerQuality }) {
                     dischargeWatts($0)
                 },
+                currentValue: watts,
+                currentTimestamp: s.data.lastUpdated,
                 waitingText: trendWaiting()
             )
         )
@@ -473,6 +479,8 @@ extension DashboardHelp {
                 points: trendPoints(s, quality: { $0.adapterInputQuality }) {
                     adapterOutputWatts($0)
                 },
+                currentValue: watts,
+                currentTimestamp: s.data.lastUpdated,
                 waitingText: trendWaiting()
             )
         )
@@ -626,6 +634,9 @@ extension DashboardHelp {
                 valueFractionDigits: 2,
                 preservesSourceSegments: preservesSourceSegments,
                 baselineAtZero: false,
+                // Points are volts while the raw field is millivolts.
+                currentValue: millivolts.map { Double($0) / 1000 },
+                currentTimestamp: s.data.lastUpdated,
                 waitingText: trendWaiting()
             )
         )
@@ -669,6 +680,8 @@ extension DashboardHelp {
                 valueFractionDigits: 0,
                 preservesSourceSegments: preservesSourceSegments,
                 baselineAtZero: baselineAtZero,
+                currentValue: milliamps.map(Double.init),
+                currentTimestamp: s.data.lastUpdated,
                 waitingText: trendWaiting()
             )
         )
@@ -684,7 +697,12 @@ extension DashboardHelp {
         isCharging: Bool,
         tint: Color
     ) -> MetricHelpContent {
-        let result = milliamps.map { LNum("%d mA", $0) } ?? "—"
+        let result = milliamps.map {
+            DashboardMetricSnapshot.qualifiedCurrentText(
+                milliamps: $0,
+                isFitted: !isCharging && s.isBatteryDischargeFitted
+            )
+        } ?? "—"
         let operation = isCharging ? "max(signedCurrent, 0)" : "max(−signedCurrent, 0)"
         return content(
             id: id,
@@ -708,6 +726,8 @@ extension DashboardHelp {
                 points: points,
                 valueFractionDigits: 0,
                 baselineAtZero: true,
+                currentValue: milliamps.map(Double.init),
+                currentTimestamp: s.data.lastUpdated,
                 waitingText: trendWaiting()
             )
         )

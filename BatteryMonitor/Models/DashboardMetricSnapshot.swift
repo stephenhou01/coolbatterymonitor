@@ -151,12 +151,34 @@ struct DashboardMetricSnapshot {
     /// Positive magnitude of battery current only while the pack is supplying
     /// energy. Charging and holding deliberately read 0 so the charge and
     /// discharge cards are mutually exclusive views of the same signed sample.
+    ///
+    /// Gated on the flow *state*, not on `phase == .stable`. Requiring the stable
+    /// phase kept both discharge cards blank for the whole `.estimated` window
+    /// after the cable comes out — measured 16:18:05→16:20:05, two minutes at
+    /// confidence 70 — even from 16:19:05 when the gauge had already republished
+    /// −570 mA and the help sheet was showing it one row below the empty card.
+    /// This mirrors the fix already applied to `batteryChargingCurrentMilliamps`:
+    /// the card consumes the first qualified observation instead of standing
+    /// blank beside visible evidence.
     var batteryDischargingCurrentMilliamps: Int? {
         if let assessment = data.powerAssessment {
             if hasObservedChargingFlow { return 0 }
-            guard assessment.batteryFlow.phase == .stable else { return nil }
-            guard assessment.batteryFlow.state == .discharging else { return 0 }
-            return assessment.batteryFlow.observedCurrentMilliamps.map { max(0, -$0) }
+            switch assessment.batteryFlow.state {
+            // Direction is genuinely unknown: asserting an exact 0 mA here would
+            // claim the pack is not discharging, which is a different statement
+            // from "no reading yet".
+            case .confirming, .conflict, .unavailable: return nil
+            case .charging, .holding: return 0
+            case .discharging:
+                // A non-negative sample under a discharging state is either the
+                // gauge's pre-unplug frame or its ~1 minute of silence before it
+                // republishes, so it is missing data rather than zero outflow.
+                // The resolver only supplies a fitted figure for exactly that
+                // window, so it stands in rather than leaving the card blank.
+                guard let signed = assessment.batteryFlow.observedCurrentMilliamps,
+                      signed < 0 else { return assessment.batteryFlow.fittedCurrentMilliamps }
+                return -signed
+            }
         }
         return batteryCurrentMilliamps.map { max(0, -$0) }
     }
@@ -283,8 +305,26 @@ struct DashboardMetricSnapshot {
     var batteryDischargingPowerWatts: Double? {
         if let assessment = data.powerAssessment {
             if hasObservedChargingFlow { return 0 }
-            guard assessment.batteryFlow.phase == .stable else { return nil }
-            guard assessment.batteryFlow.state == .discharging else { return 0 }
+            switch assessment.batteryFlow.state {
+            case .confirming, .conflict, .unavailable: return nil
+            case .charging, .holding: return 0
+            case .discharging: break
+            }
+            // Stable results stay on the canonical `batteryPower` verdict. Before
+            // the second direction frame that verdict can be carried by
+            // `previousSystemLoad` — measured −12.98 W in the same window the
+            // gauge's own current was −570 mA, which is −7.4 W — so publishing it
+            // under this card's "pack voltage × max(−current, 0)" formula would
+            // print a figure the help sheet's own substitution contradicts.
+            // `batteryFlow.observedPowerWatts` is that formula applied to this
+            // sample, so the estimated window stays same-source as the current
+            // card above it.
+            guard assessment.batteryFlow.phase != .stable else {
+                return batteryPowerWatts.map { max(0, -$0) }
+            }
+            guard let signed = assessment.batteryFlow.observedPowerWatts,
+                  signed < 0 else { return assessment.batteryFlow.fittedPowerWatts }
+            return -signed
         }
         return batteryPowerWatts.map { max(0, -$0) }
     }
@@ -292,7 +332,32 @@ struct DashboardMetricSnapshot {
     /// A directional zero during observed charging is exact, not an estimated
     /// discharge value, so it must not inherit the battery-power `E` marker.
     var batteryDischargingPowerQuality: PowerValueQuality? {
-        hasObservedChargingFlow ? nil : batteryPowerQuality
+        if hasObservedChargingFlow { return nil }
+        // An estimated-window figure is read off `batteryFlow.observedPowerWatts`
+        // rather than the `batteryPower` verdict, so it still has to carry the
+        // estimated label on the occasions that verdict holds no value of its own
+        // to qualify — otherwise the card prints a bare wattage that reads as
+        // measured.
+        if let assessment = data.powerAssessment,
+           assessment.batteryFlow.state == .discharging,
+           assessment.batteryFlow.phase != .stable {
+            // Which of the two the card is actually showing decides the label, so
+            // a host-load inference is never dressed up as a gauge reading.
+            let usingFitted = assessment.batteryFlow.observedPowerWatts.map { $0 < 0 } != true
+                && assessment.batteryFlow.fittedPowerWatts != nil
+            return usingFitted ? .fitted : .estimated
+        }
+        return batteryPowerQuality
+    }
+
+    /// Whether the discharge cards are currently showing a host-load inference
+    /// rather than a gauge-reported current. Drives the current card's label,
+    /// which has no quality mechanism of its own.
+    var isBatteryDischargeFitted: Bool {
+        guard !hasObservedChargingFlow, let assessment = data.powerAssessment else { return false }
+        guard assessment.batteryFlow.state == .discharging else { return false }
+        return assessment.batteryFlow.observedCurrentMilliamps.map { $0 < 0 } != true
+            && assessment.batteryFlow.fittedCurrentMilliamps != nil
     }
 
     /// Minutes until full, but only when charging and only when the value is a
@@ -352,7 +417,7 @@ struct DashboardMetricSnapshot {
         guard let watts = batteryChargingPowerWatts else { return nil }
         let normalized = watts < PowerFlow.minimumMeaningfulWatts ? 0 : watts
         if normalized == 0 { return "0W" }
-        return data.powerAssessment?.chargingPower.valueQuality == .estimated
+        return data.powerAssessment?.chargingPower.valueQuality?.isInferred == true
             ? LNum("≈%.1fW", normalized)
             : LNum("%.1fW", normalized)
     }
@@ -363,6 +428,8 @@ struct DashboardMetricSnapshot {
     ) -> String {
         let normalized = abs(watts) < PowerFlow.minimumMeaningfulWatts ? 0 : watts
         switch quality {
+        case .fitted:
+            return LNum(dashboardText("shell.fitted_watts"), normalized)
         case .estimated:
             return LNum(dashboardText("shell.observed_watts"), normalized)
         case .stable:
@@ -370,6 +437,16 @@ struct DashboardMetricSnapshot {
         case nil:
             return LNum("%.1f W", normalized)
         }
+    }
+
+    /// Current cards print a bare figure at every other quality — the gauge's own
+    /// milliamps need no qualifier — so this only labels the fitted case. Without
+    /// it a host-load inference would be indistinguishable from a measurement,
+    /// which is the one distinction the reading has to carry.
+    static func qualifiedCurrentText(milliamps: Int, isFitted: Bool) -> String {
+        isFitted
+            ? LNum(dashboardText("shell.fitted_milliamps"), milliamps)
+            : LNum("%d mA", milliamps)
     }
 
     /// The card value for one accumulator-derived window average. `.partial`

@@ -35,14 +35,44 @@ enum EvidenceOrigin: String, Codable, Equatable, Sendable {
     case topology
     case previousSystemLoad
     case batteryVoltageTimesCurrent
+    /// Battery current inferred as host load ÷ pack voltage, for the window where
+    /// the gauge has not republished `Amperage` yet. Marks its values `.fitted`.
+    case systemLoadDerivedCurrent
 }
 
-/// The only two quality labels exposed to product surfaces and persisted history.
+/// The quality labels exposed to product surfaces and persisted history.
 /// Internal evidence phases remain more detailed so the resolver can still
-/// arbitrate conflicts without leaking an "observed" third state into the UI.
-enum PowerValueQuality: String, Codable, Equatable, Sendable {
+/// arbitrate conflicts without leaking every intermediate state into the UI.
+///
+/// `fitted` is the weakest of the three: the figure is inferred from the Mac's
+/// own load divided by pack voltage, because the gauge does not republish
+/// `Amperage` for up to a minute after the cable moves. It is not a battery-side
+/// measurement at all, so it ranks below `estimated`, which is at least computed
+/// from a current the gauge actually reported.
+enum PowerValueQuality: String, Codable, Equatable, Sendable, Comparable {
+    case fitted
     case estimated
     case stable
+
+    /// Strength order, used by both the UI and archive merging so "which of these
+    /// two is weaker" is answered in exactly one place.
+    private var rank: Int {
+        switch self {
+        case .fitted: return 0
+        case .estimated: return 1
+        case .stable: return 2
+        }
+    }
+
+    static func < (lhs: PowerValueQuality, rhs: PowerValueQuality) -> Bool {
+        lhs.rank < rhs.rank
+    }
+
+    /// Anything short of a settled measurement. Callers that used to test
+    /// `== .estimated` to mean "not settled" must use this instead: that test
+    /// silently reclassified `.fitted` as measured, which is the opposite of what
+    /// the label exists to say.
+    var isInferred: Bool { self != .stable }
 }
 
 enum EvidenceBlocker: String, Codable, Equatable, Sendable {
@@ -77,10 +107,13 @@ struct QualifiedMetric<Value: Equatable>: Equatable {
               blockers: blockers)
     }
 
+    /// The single place a quality label is produced. A value derived from host
+    /// load rather than from a gauge-reported current is labelled `.fitted` so the
+    /// card cannot present an inference as a measurement.
     var valueQuality: PowerValueQuality? {
         if acceptedValue != nil, phase == .stable { return .stable }
-        if observedValue != nil { return .estimated }
-        return nil
+        guard observedValue != nil else { return nil }
+        return origin == .systemLoadDerivedCurrent ? .fitted : .estimated
     }
 }
 
@@ -119,6 +152,46 @@ struct BatteryFlowAssessment: Equatable {
     let receivedFrames: Int
     let requiredFrames: Int
     let blockers: [EvidenceBlocker]
+    /// Host load ÷ pack voltage, populated only while the direction is known but
+    /// the gauge has not republished `Amperage` for this power epoch yet.
+    ///
+    /// Deliberately not folded into `observedCurrentMilliamps`: that field is the
+    /// gauge's own words, and consumers gate on it precisely because of that —
+    /// `batteryCurrentMilliamps` publishes it once the phase reaches `.stable`,
+    /// which would hand an inferred number to callers expecting a measurement.
+    let fittedCurrentMilliamps: Int?
+    /// Pack voltage × `fittedCurrentMilliamps`, kept beside it so the discharge
+    /// power card and the discharge current card cannot disagree about the same
+    /// sample.
+    let fittedPowerWatts: Double?
+
+    init(
+        state: BatteryFlowState,
+        phase: EvidencePhase,
+        confidence: EvidenceConfidence,
+        observedCurrentMilliamps: Int?,
+        observedPowerWatts: Double?,
+        observedAt: Date?,
+        earliestReadyAt: Date?,
+        receivedFrames: Int,
+        requiredFrames: Int,
+        blockers: [EvidenceBlocker],
+        fittedCurrentMilliamps: Int? = nil,
+        fittedPowerWatts: Double? = nil
+    ) {
+        self.state = state
+        self.phase = phase
+        self.confidence = confidence
+        self.observedCurrentMilliamps = observedCurrentMilliamps
+        self.observedPowerWatts = observedPowerWatts
+        self.observedAt = observedAt
+        self.earliestReadyAt = earliestReadyAt
+        self.receivedFrames = receivedFrames
+        self.requiredFrames = requiredFrames
+        self.blockers = blockers
+        self.fittedCurrentMilliamps = fittedCurrentMilliamps
+        self.fittedPowerWatts = fittedPowerWatts
+    }
 }
 
 enum SupplyState: String, Codable, Equatable, Sendable {
@@ -539,6 +612,37 @@ struct PowerAssessmentResolver {
         if newGaugeFrame { lastGaugeUpdateTime = input.gaugeUpdateTime }
 
         if target == .disconnected {
+            // With the cable out the pack is the only source left, so the Mac's
+            // own load is what the pack must be supplying. That makes host load ÷
+            // pack voltage a usable stand-in for the current the gauge has not
+            // republished yet — the window where `Amperage` sits at its pre-unplug
+            // 0 for up to a minute while the card has nothing to show.
+            //
+            // Reads the raw input fields rather than `resolveSystemLoad`'s verdict
+            // for two reasons: that verdict is resolved after this function runs,
+            // and its balance branch is `max(0, -battery)` when off AC, so feeding
+            // it back in here would be the battery current proving itself.
+            let hostLoadWatts = meaningful(input.systemPowerWatts)
+                ?? meaningful(input.systemLoadWatts)
+            let fitted: (milliamps: Int, watts: Double)? = {
+                // A one-second probe reads only ExternalConnected and UpdateTime,
+                // so its load fields are whatever the last full poll left behind.
+                // Fitting off those would dress a stale number up as this
+                // moment's host load — the same reason `resolveSystemLoad` gives
+                // probes their own replay branch and `lastQualifiedSystemLoad` is
+                // only ever written on a full poll.
+                guard !input.isTransitionProbe else { return nil }
+                // Only stands in for a *missing* reading. Once the gauge has
+                // published inside this epoch its number wins, even if the two
+                // disagree.
+                guard input.gaugeUpdateTime.map(isGaugeFrameInCurrentEpoch) != true,
+                      let load = hostLoadWatts, load > 0,
+                      let voltage = input.batteryVoltageVolts, voltage > 0
+                else { return nil }
+                let milliamps = Int((load / voltage * 1000).rounded())
+                guard milliamps > 0 else { return nil }
+                return (milliamps, load)
+            }()
             let learnedPeriod = min(120, max(30, input.learnedGaugeInterval ?? 60))
             let gaugeTTL = learnedPeriod + 20
             let freshFrame = newGaugeFrame
@@ -608,7 +712,12 @@ struct PowerAssessmentResolver {
                 earliestReadyAt: directionConfirmed ? nil : nextGaugeDate(input),
                 receivedFrames: min(2, validDirectionFrames), requiredFrames: 2,
                 blockers: directionConfirmed ? [] : (capacityDirectionConflict
-                    ? [.sourceConflict] : [.waitingForGaugeFrame])
+                    ? [.sourceConflict] : [.waitingForGaugeFrame]),
+                // Withheld while the evidence contradicts itself: a capacity
+                // window that says "charging" with the cable out is not a state
+                // to publish a confident-looking discharge figure against.
+                fittedCurrentMilliamps: capacityDirectionConflict ? nil : fitted?.milliamps,
+                fittedPowerWatts: capacityDirectionConflict ? nil : fitted?.watts
             )
             return (
                 flow,
@@ -829,6 +938,19 @@ struct PowerAssessmentResolver {
                          blockers: [.waitingForGaugeFrame])
         }
         if target == .disconnected, progress.stage != .stable {
+            // Ahead of the cached branch below on purpose: this is derived from
+            // *this* poll's host load, while the cache replays the load from the
+            // previous epoch, measured while still on AC.
+            if let fittedWatts = flow.fittedPowerWatts {
+                return .init(
+                    observedValue: -fittedWatts, acceptedValue: nil,
+                    phase: .estimated, confidence: .estimated,
+                    origin: .systemLoadDerivedCurrent, observedAt: input.polledAt,
+                    earliestReadyAt: flow.earliestReadyAt,
+                    receivedFrames: 0, requiredFrames: 2,
+                    blockers: [.waitingForGaugeFrame]
+                )
+            }
             if input.transitionEstimateReady,
                let cached = freshPreviousSystemLoad(for: input) {
                 return .init(

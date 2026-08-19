@@ -66,8 +66,7 @@ struct RealtimeMonitorView: View {
             guard let value = metricValue(point), value.isFinite else { return nil }
             return MetricHelpTrendPoint(timestamp: point.timestamp,
                                         value: value,
-                                        quality: metricQuality(point) == .estimated
-                                            ? .estimated : .measured,
+                                        quality: .init(metricQuality(point)),
                                         sampleCount: point.sampleCount)
         })
     }

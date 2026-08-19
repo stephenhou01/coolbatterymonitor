@@ -385,6 +385,30 @@
       "it": "%.1f W · stabile",
       "pt": "%.1f W · estável"
     },
+    "shell.fitted_watts": {
+      "en": "About %.1f W · fitted",
+      "zh-Hans": "约 %.1f W · 拟合值",
+      "zh-Hant": "約 %.1f W · 擬合值",
+      "ja": "約 %.1f W · フィッティング値",
+      "ko": "약 %.1f W · 추산값",
+      "de": "Ca. %.1f W · Näherungswert",
+      "es": "Aprox. %.1f W · ajustado",
+      "fr": "Environ %.1f W · ajustée",
+      "it": "Circa %.1f W · approssimato",
+      "pt": "Cerca de %.1f W · ajustado"
+    },
+    "shell.fitted_milliamps": {
+      "en": "About %d mA · fitted",
+      "zh-Hans": "约 %d mA · 拟合值",
+      "zh-Hant": "約 %d mA · 擬合值",
+      "ja": "約 %d mA · フィッティング値",
+      "ko": "약 %d mA · 추산값",
+      "de": "Ca. %d mA · Näherungswert",
+      "es": "Aprox. %d mA · ajustado",
+      "fr": "Environ %d mA · ajustée",
+      "it": "Circa %d mA · approssimato",
+      "pt": "Cerca de %d mA · ajustado"
+    },
     "shell.confidence": {
       "en": "Confirming · evidence %d%%",
       "zh-Hans": "确认中 · 证据置信度 %d%%",

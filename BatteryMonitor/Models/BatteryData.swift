@@ -609,6 +609,25 @@ struct ChargingSessionTracker: Codable, Equatable {
     }
 }
 
+extension KeyedDecodingContainer {
+    /// Decodes a string-backed enum, treating an unrecognised case name as absent
+    /// instead of as a decoding failure.
+    ///
+    /// This exists because of how the failure propagates rather than how likely it
+    /// is. Persisted telemetry is read with `try?` over the whole array
+    /// (`BatteryService.loadRealtimeHistory`, and the per-day archive loader), so
+    /// a single unknown case name does not degrade one field — it throws, the
+    /// `try?` swallows it, and the entire history file reads back as empty. That
+    /// makes every future enum case a one-way door: the moment a new value is
+    /// written, any build that predates it silently discards the user's history.
+    func decodeLenient<T: RawRepresentable>(
+        _ type: T.Type,
+        forKey key: Key
+    ) throws -> T? where T.RawValue == String {
+        try decodeIfPresent(String.self, forKey: key).flatMap(T.init(rawValue:))
+    }
+}
+
 // Real-time data point for live charts
 struct RealtimeDataPoint: Identifiable, Codable {
     let timestamp: Date
@@ -850,12 +869,12 @@ struct RealtimeDataPoint: Identifiable, Codable {
         healthPercent = try values.decodeIfPresent(Double.self, forKey: .healthPercent)
         sampleCount = max(1, try values.decodeIfPresent(Int.self, forKey: .sampleCount) ?? 1)
         powerEpochID = try values.decodeIfPresent(UInt64.self, forKey: .powerEpochID)
-        connectionPhase = try values.decodeIfPresent(EvidencePhase.self, forKey: .connectionPhase)
+        connectionPhase = try values.decodeLenient(EvidencePhase.self, forKey: .connectionPhase)
         connectionConfidence = try values.decodeIfPresent(Int.self, forKey: .connectionConfidence)
-        batteryFlowState = try values.decodeIfPresent(BatteryFlowState.self, forKey: .batteryFlowState)
-        batteryFlowPhase = try values.decodeIfPresent(EvidencePhase.self, forKey: .batteryFlowPhase)
+        batteryFlowState = try values.decodeLenient(BatteryFlowState.self, forKey: .batteryFlowState)
+        batteryFlowPhase = try values.decodeLenient(EvidencePhase.self, forKey: .batteryFlowPhase)
         batteryFlowConfidence = try values.decodeIfPresent(Int.self, forKey: .batteryFlowConfidence)
-        supplyState = try values.decodeIfPresent(SupplyState.self, forKey: .supplyState)
+        supplyState = try values.decodeLenient(SupplyState.self, forKey: .supplyState)
         supplyConfidence = try values.decodeIfPresent(Int.self, forKey: .supplyConfidence)
         gaugeFrameAt = try values.decodeIfPresent(Date.self, forKey: .gaugeFrameAt)
         rawMaxCapacity = try values.decodeIfPresent(Int.self, forKey: .rawMaxCapacity)
@@ -866,15 +885,22 @@ struct RealtimeDataPoint: Identifiable, Codable {
         systemLoad = try values.decodeIfPresent(Double.self, forKey: .systemLoad)
         observedAdapterInputPower = try values.decodeIfPresent(Double.self, forKey: .observedAdapterInputPower)
         observedChargingPower = try values.decodeIfPresent(Double.self, forKey: .observedChargingPower)
-        systemPowerQuality = try values.decodeIfPresent(PowerValueQuality.self, forKey: .systemPowerQuality)
-        adapterInputQuality = try values.decodeIfPresent(PowerValueQuality.self, forKey: .adapterInputQuality)
-        batteryPowerQuality = try values.decodeIfPresent(PowerValueQuality.self, forKey: .batteryPowerQuality)
-        chargingPowerQuality = try values.decodeIfPresent(PowerValueQuality.self, forKey: .chargingPowerQuality)
-        systemPowerOrigin = try values.decodeIfPresent(EvidenceOrigin.self, forKey: .systemPowerOrigin)
-        adapterInputOrigin = try values.decodeIfPresent(EvidenceOrigin.self, forKey: .adapterInputOrigin)
-        batteryPowerOrigin = try values.decodeIfPresent(EvidenceOrigin.self, forKey: .batteryPowerOrigin)
-        chargingPowerOrigin = try values.decodeIfPresent(EvidenceOrigin.self, forKey: .chargingPowerOrigin)
-        measurementStage = try values.decodeIfPresent(PowerMeasurementStage.self, forKey: .measurementStage)
+        // Decoded through their raw strings on purpose. `decodeIfPresent` throws
+        // on a value that is present but unrecognised, and every caller wraps the
+        // whole array in `try?` — `BatteryService.loadRealtimeHistory` falls back
+        // to `realtimeData = []` and the archive loader skips the entire day. So
+        // one unknown case name would not lose a field, it would lose the whole
+        // history file. Any future enum case must stay readable by the version
+        // that predates it.
+        systemPowerQuality = try values.decodeLenient(PowerValueQuality.self, forKey: .systemPowerQuality)
+        adapterInputQuality = try values.decodeLenient(PowerValueQuality.self, forKey: .adapterInputQuality)
+        batteryPowerQuality = try values.decodeLenient(PowerValueQuality.self, forKey: .batteryPowerQuality)
+        chargingPowerQuality = try values.decodeLenient(PowerValueQuality.self, forKey: .chargingPowerQuality)
+        systemPowerOrigin = try values.decodeLenient(EvidenceOrigin.self, forKey: .systemPowerOrigin)
+        adapterInputOrigin = try values.decodeLenient(EvidenceOrigin.self, forKey: .adapterInputOrigin)
+        batteryPowerOrigin = try values.decodeLenient(EvidenceOrigin.self, forKey: .batteryPowerOrigin)
+        chargingPowerOrigin = try values.decodeLenient(EvidenceOrigin.self, forKey: .chargingPowerOrigin)
+        measurementStage = try values.decodeLenient(PowerMeasurementStage.self, forKey: .measurementStage)
         measurementConnectionStartedAt = try values.decodeIfPresent(Date.self, forKey: .measurementConnectionStartedAt)
         measurementBaselineGaugeAt = try values.decodeIfPresent(Date.self, forKey: .measurementBaselineGaugeAt)
         measurementDirectionFrames = try values.decodeIfPresent(Int.self, forKey: .measurementDirectionFrames)

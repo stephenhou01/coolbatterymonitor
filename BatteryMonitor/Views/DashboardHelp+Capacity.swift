@@ -31,6 +31,8 @@ extension DashboardHelp {
                 },
                 valueFractionDigits: 0,
                 baselineAtZero: false,
+                currentValue: latestRawCapacity.map(Double.init),
+                currentTimestamp: s.data.lastUpdated,
                 waitingText: trendWaiting()
             )
         )
@@ -66,6 +68,8 @@ extension DashboardHelp {
                 points: trendPoints(s) { Double($0.percent) },
                 valueFractionDigits: 1,
                 baselineAtZero: false,
+                currentValue: Double(s.data.percent),
+                currentTimestamp: s.data.lastUpdated,
                 waitingText: trendWaiting()
             ),
             additionalTrends: [
@@ -80,6 +84,8 @@ extension DashboardHelp {
                     },
                     valueFractionDigits: 0,
                     baselineAtZero: false,
+                    currentValue: latestRawCurrent.map(Double.init),
+                    currentTimestamp: s.data.lastUpdated,
                     waitingText: trendWaiting()
                 ),
                 MetricHelpTrend(
@@ -93,6 +99,8 @@ extension DashboardHelp {
                     },
                     valueFractionDigits: 0,
                     baselineAtZero: false,
+                    currentValue: latestRawMax.map(Double.init),
+                    currentTimestamp: s.data.lastUpdated,
                     waitingText: trendWaiting()
                 ),
             ]
@@ -268,6 +276,8 @@ extension DashboardHelp {
                 tint: AppTheme.batteryYellow,
                 points: trendPoints(s) { $0.temperature > 0 ? $0.temperature : nil },
                 baselineAtZero: false,
+                currentValue: s.data.temperatureCelsius > 0 ? s.data.temperatureCelsius : nil,
+                currentTimestamp: s.data.lastUpdated,
                 waitingText: trendWaiting()
             )
         )

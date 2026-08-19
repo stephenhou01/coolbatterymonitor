@@ -1288,6 +1288,12 @@
     "p.help_average_power_window_end": "Total acumulado no fim da janela",
     "p.help_average_power_samples": "Leituras por segundo do medidor cobertas por esta média",
     "p.help_average_power_span": "Tempo real decorrido entre as duas leituras",
-    "shell.measured_watts": "%.1f W · medido"
+    "shell.measured_watts": "%.1f W · medido",
+    "shell.fitted_watts": "Cerca de %.1f W · ajustado",
+    "shell.fitted_milliamps": "Cerca de %d mA · ajustado",
+    "shell.copy_diagnostic_report": "Relatório de diagnóstico",
+    "shell.copy_diagnostic_report_hint": "Campos brutos do sistema, os seus tipos reais e os valores derivados. Fica neste computador — apenas na área de transferência.",
+    "shell.copy": "Copiar",
+    "shell.copied": "Copiado"
   }
 }

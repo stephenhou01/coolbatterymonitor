@@ -1288,6 +1288,12 @@
     "p.help_average_power_window_end": "Totale accumulato alla fine della finestra",
     "p.help_average_power_samples": "Letture al secondo dell’indicatore coperte da questa media",
     "p.help_average_power_span": "Tempo reale trascorso tra le due letture",
-    "shell.measured_watts": "%.1f W · misurato"
+    "shell.measured_watts": "%.1f W · misurato",
+    "shell.fitted_watts": "Circa %.1f W · approssimato",
+    "shell.fitted_milliamps": "Circa %d mA · approssimato",
+    "shell.copy_diagnostic_report": "Rapporto diagnostico",
+    "shell.copy_diagnostic_report_hint": "Campi di sistema grezzi, i loro tipi reali e i valori derivati. Resta su questo computer: solo negli appunti.",
+    "shell.copy": "Copia",
+    "shell.copied": "Copiato"
   }
 }

@@ -273,7 +273,7 @@ struct PowerFlow: Equatable {
                 macConsumption: load.flatMap(positive),
                 adapterRatedWatts: nil,
                 adapterConnectionState: .disconnected,
-                origin: quality == .estimated ? .estimated
+                origin: quality?.isInferred == true ? .estimated
                     : (s.batteryPowerWatts == nil ? .partial : .measured)
             )
         }
@@ -284,7 +284,7 @@ struct PowerFlow: Equatable {
         // unconfirmed direction or label it with a settled wattage.
         if let assessment = s.data.powerAssessment,
            ((assessment.batteryFlow.phase != .stable
-                && assessment.batteryPower.valueQuality != .estimated)
+                && assessment.batteryPower.valueQuality?.isInferred != true)
             || assessment.supply.phase == .unstable
             || assessment.supply.phase == .conflict) {
             return PowerFlow(
@@ -334,7 +334,7 @@ struct PowerFlow: Equatable {
             macConsumption: positive(load),
             adapterRatedWatts: ratedWatts,
             adapterConnectionState: .connected,
-            origin: s.data.powerAssessment?.batteryPower.valueQuality == .estimated
+            origin: s.data.powerAssessment?.batteryPower.valueQuality?.isInferred == true
                 ? .estimated : .measured
         )
     }

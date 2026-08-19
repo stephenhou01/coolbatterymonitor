@@ -122,12 +122,21 @@ enum TelemetryHistoryArchive {
         func optionalIntegerMean(_ old: Int?, _ new: Int?) -> Int? {
             optionalMean(old.map(Double.init), new.map(Double.init)).map { Int($0.rounded()) }
         }
+        /// Weaker of the two wins, using `PowerValueQuality`'s own ordering rather
+        /// than a second definition of "weaker" here. `nil` keeps its existing
+        /// meaning of "absent, so ignore it" — a bucket must not be downgraded
+        /// just because one older sample predates the quality fields.
+        ///
+        /// The comparison replaces an `old == .stable && new == .stable` test that
+        /// collapsed everything else to `.estimated`. That was not merely lossy
+        /// once a third case existed: merging two `.fitted` samples produced
+        /// `.estimated`, quietly promoting an inference into a measurement.
         func conservativeQuality(
             _ old: PowerValueQuality?,
             _ new: PowerValueQuality?
         ) -> PowerValueQuality? {
             guard let old, let new else { return old ?? new }
-            return old == .stable && new == .stable ? .stable : .estimated
+            return min(old, new)
         }
 
         return RealtimeDataPoint(

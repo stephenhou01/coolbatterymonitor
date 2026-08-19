@@ -67,6 +67,7 @@
 		BFB69297C11F88A470B668FC /* DashboardHelp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 227FCAF1EF4BAA3CD499ED7F /* DashboardHelp.swift */; };
 		C262764673F87AFB0903A620 /* RuntimeSample.swift in Sources */ = {isa = PBXBuildFile; fileRef = EEFE6EAFDB9B2755B327C992 /* RuntimeSample.swift */; };
 		C503561F5BD1C5AD8022CCEE /* AppTheme+Cyber.swift in Sources */ = {isa = PBXBuildFile; fileRef = D36538E00B4AEB4EE5E13855 /* AppTheme+Cyber.swift */; };
+		C58DF4C928B1AF9FE8A8457E /* DiagnosticReport.swift in Sources */ = {isa = PBXBuildFile; fileRef = 17A3DB4B65B35D21E61B35F7 /* DiagnosticReport.swift */; };
 		C666FDEED44669C1C9B58DB1 /* ChargingBenchmark.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3A6AD5A68FBEC5FBA8610C90 /* ChargingBenchmark.swift */; };
 		CC2A0D360D221889210CB8FD /* CompleteHardwareDetailView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 243CB0FB211EB32DB8512490 /* CompleteHardwareDetailView.swift */; };
 		D4AED56621DDC3CE7A8E6E0F /* BatteryModelSpecification.swift in Sources */ = {isa = PBXBuildFile; fileRef = E0BEB288FD8AD51618CFA512 /* BatteryModelSpecification.swift */; };
@@ -93,6 +94,7 @@
 		0FE613DF49FD6F3DFC6991C2 /* MetricHelpModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MetricHelpModels.swift; sourceTree = "<group>"; };
 		0FECAA007FFBAB28F3E5CE72 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		12CF0A9C7B2A6A77F6F48B2C /* SystemCPULoad.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SystemCPULoad.swift; sourceTree = "<group>"; };
+		17A3DB4B65B35D21E61B35F7 /* DiagnosticReport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DiagnosticReport.swift; sourceTree = "<group>"; };
 		1CDE1AE413E767C732E14105 /* PowerFlow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PowerFlow.swift; sourceTree = "<group>"; };
 		1D5A9550308BEFF21BE34A78 /* DashboardOverviewPage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DashboardOverviewPage.swift; sourceTree = "<group>"; };
 		1E574B68E2339270456F3C6C /* zh-Hans */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = "zh-Hans"; path = "zh-Hans.lproj/InfoPlist.strings"; sourceTree = "<group>"; };
@@ -298,6 +300,7 @@
 				3A6AD5A68FBEC5FBA8610C90 /* ChargingBenchmark.swift */,
 				EB77AFADC990D5226F553D02 /* DashboardMetricSnapshot.swift */,
 				3CFC4E07EEE6C9508F3AAA98 /* DashboardOverviewMetric.swift */,
+				17A3DB4B65B35D21E61B35F7 /* DiagnosticReport.swift */,
 				6AE78D1F10BFB6DAA1A2F113 /* PowerAssessment.swift */,
 				1CDE1AE413E767C732E14105 /* PowerFlow.swift */,
 				64D77D4CAFCF034D3CB95241 /* ProcessInfo.swift */,
@@ -434,6 +437,7 @@
 				2F1AEE73BAE304E5CD762F6E /* DashboardShellView.swift in Sources */,
 				2D23B1A2DFC248B1C208766A /* DashboardTechnicalPage.swift in Sources */,
 				5AD29E9223AB9472406E2D32 /* DashboardTrendsPage.swift in Sources */,
+				C58DF4C928B1AF9FE8A8457E /* DiagnosticReport.swift in Sources */,
 				851480C3E9D84A0A1E714FE9 /* FinalDashboardView.swift in Sources */,
 				6E339E93A5826EF2D229B343 /* HardwareDetailView.swift in Sources */,
 				DCE839339B5ABDC23D65BF8F /* HistoryChartView.swift in Sources */,

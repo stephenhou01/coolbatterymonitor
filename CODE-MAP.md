@@ -41,6 +41,7 @@ rg -n 'TypeName|memberName' BatteryMonitor QATests/TestKit
 | `BatteryMonitor/Models/ProcessInfo.swift` | 进程、聚合应用、CPU 历史的数据结构 |
 | `BatteryMonitor/Models/RuntimeSample.swift` | 剩余时间样本有效性与 56 秒去重 |
 | `BatteryMonitor/Models/SystemDataSnapshot.swift` | 四层核验台的数据结构、本地化字段元数据、默认有用筛选与单位转换 |
+| `BatteryMonitor/Models/DiagnosticReport.swift` | 可复制的纯文本诊断报告：原始字段及其真实 CFNumber 类型、整数按 float32 位模式的重解释、App 采用值、裁决状态、最近 20 采样与自检结论。纯计算，registry 由调用方传入 |
 | `BatteryMonitor/Models/TelemetryHistoryArchive.swift` | 实时点合并、固定桶、缺口分段、图表历史保留，以及 `AdapterUsageHistory` 的插拔/规格事件与当前连接区间 |
 
 ### 容易混淆的数值口径
@@ -178,7 +179,7 @@ QA 硬边界与分片路由见 `QA-RUNBOOK.md`，正文分片在 `Docs/qa/`（`d
 | 新增菜单栏指标 | `feature:menu.metrics` |
 | 新增跨刷新状态 | `BatteryService`；先确认不能由 `DashboardMetricSnapshot` 随取随算 |
 | 修改用户可见文案 | `LOCALIZATION.md` 速查五条，再打开命中的 `Docs/l10n/` 分片；只改 `Localization/Sources/` |
-| 修改 QA、构建或运行 | `QA-RUNBOOK.md` 速查九条，再打开命中的 `Docs/qa/` 分片 |
+| 修改 QA、构建或运行 | `QA-RUNBOOK.md` 速查十条，再打开命中的 `Docs/qa/` 分片 |
 | 新增动效 | `AppTheme+Cyber.swift` 和 `PowerFlowEdge.swift`；必须处理 Reduce Motion、窗口不可见与暂停刷新 |
 
 ## 维护约定

@@ -129,6 +129,54 @@
       "it": "Prima le conclusioni, poi le prove a supporto",
       "pt": "Primeiro as conclusões, depois as evidências"
     },
+    "shell.copy_diagnostic_report": {
+      "en": "Diagnostic report",
+      "zh-Hans": "诊断报告",
+      "zh-Hant": "診斷報告",
+      "ja": "診断レポート",
+      "ko": "진단 보고서",
+      "de": "Diagnosebericht",
+      "es": "Informe de diagnóstico",
+      "fr": "Rapport de diagnostic",
+      "it": "Rapporto diagnostico",
+      "pt": "Relatório de diagnóstico"
+    },
+    "shell.copy_diagnostic_report_hint": {
+      "en": "Raw system fields, their real types, and what the app derived from them. Stays on this Mac — copied to the clipboard only.",
+      "zh-Hans": "系统原始字段、字段真实类型，以及本机由它们算出的结果。只写入剪贴板，不上传、不落盘。",
+      "zh-Hant": "系統原始欄位、欄位真實型別，以及本機由它們算出的結果。只寫入剪貼板，不上傳、不存檔。",
+      "ja": "システムの生フィールド、その実際の型、そこから算出した結果。クリップボードにのみコピーされ、送信も保存もしません。",
+      "ko": "시스템 원시 필드와 실제 타입, 그리고 그로부터 계산한 결과. 클립보드에만 복사되며 전송·저장하지 않습니다.",
+      "de": "Rohe Systemfelder, ihre echten Typen und die daraus abgeleiteten Werte. Bleibt auf diesem Gerät – nur in die Zwischenablage.",
+      "es": "Campos brutos del sistema, sus tipos reales y los valores derivados. Se queda en este equipo: solo al portapapeles.",
+      "fr": "Champs système bruts, leurs types réels et les valeurs qui en découlent. Reste sur cet ordinateur : presse-papiers uniquement.",
+      "it": "Campi di sistema grezzi, i loro tipi reali e i valori derivati. Resta su questo computer: solo negli appunti.",
+      "pt": "Campos brutos do sistema, os seus tipos reais e os valores derivados. Fica neste computador — apenas na área de transferência."
+    },
+    "shell.copy": {
+      "en": "Copy",
+      "zh-Hans": "复制",
+      "zh-Hant": "複製",
+      "ja": "コピー",
+      "ko": "복사",
+      "de": "Kopieren",
+      "es": "Copiar",
+      "fr": "Copier",
+      "it": "Copia",
+      "pt": "Copiar"
+    },
+    "shell.copied": {
+      "en": "Copied",
+      "zh-Hans": "已复制",
+      "zh-Hant": "已複製",
+      "ja": "コピーしました",
+      "ko": "복사됨",
+      "de": "Kopiert",
+      "es": "Copiado",
+      "fr": "Copié",
+      "it": "Copiato",
+      "pt": "Copiado"
+    },
     "shell.settings_subtitle": {
       "en": "Language, appearance, and live sampling",
       "zh-Hans": "语言、外观和实时采样",

@@ -1288,6 +1288,12 @@
     "p.help_average_power_window_end": "Kumulierter Gesamtwert am Fensterende",
     "p.help_average_power_samples": "Sekündliche Messwerte der Anzeige, die dieser Mittelwert abdeckt",
     "p.help_average_power_span": "Tatsächlich verstrichene Zeit zwischen den beiden Messwerten",
-    "shell.measured_watts": "%.1f W · gemessen"
+    "shell.measured_watts": "%.1f W · gemessen",
+    "shell.fitted_watts": "Ca. %.1f W · Näherungswert",
+    "shell.fitted_milliamps": "Ca. %d mA · Näherungswert",
+    "shell.copy_diagnostic_report": "Diagnosebericht",
+    "shell.copy_diagnostic_report_hint": "Rohe Systemfelder, ihre echten Typen und die daraus abgeleiteten Werte. Bleibt auf diesem Gerät – nur in die Zwischenablage.",
+    "shell.copy": "Kopieren",
+    "shell.copied": "Kopiert"
   }
 }

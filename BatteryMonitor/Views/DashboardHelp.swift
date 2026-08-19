@@ -34,7 +34,7 @@ enum DashboardHelp {
             return MetricHelpTrendPoint(
                 timestamp: point.timestamp,
                 value: reading,
-                quality: quality?(point) == .estimated ? .estimated : .measured
+                quality: .init(quality?(point))
             )
         }
     }
@@ -84,7 +84,7 @@ enum DashboardHelp {
         quality: PowerValueQuality?
     ) -> String {
         let normalized = abs(watts) < PowerFlow.minimumMeaningfulWatts ? 0 : watts
-        let marker = quality == .estimated ? " E" : ""
+        let marker = quality?.isInferred == true ? " E" : ""
         return "\(LNum("%.1f W", normalized))\(marker)"
     }
 

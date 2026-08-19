@@ -26,7 +26,20 @@ struct MetricHelpResult: Identifiable, Equatable {
 }
 
 struct MetricHelpTrendPoint: Identifiable, Equatable {
-    enum Quality: Equatable { case measured, estimated, fitted }
+    enum Quality: Equatable {
+        case measured, estimated, fitted
+
+        /// The one place a persisted power quality becomes a chart marker. Both
+        /// the help sheet and the Trends page used to inline `== .estimated`,
+        /// which quietly drew a fitted sample as a measured one.
+        init(_ quality: PowerValueQuality?) {
+            switch quality {
+            case .fitted: self = .fitted
+            case .estimated: self = .estimated
+            case .stable, nil: self = .measured
+            }
+        }
+    }
 
     let timestamp: Date
     let value: Double
@@ -296,6 +309,23 @@ struct MetricHelpTrend: Equatable {
     /// Adapter identity is a state timeline; all other metrics use averaged
     /// numeric telemetry unless they explicitly opt in.
     var presentation: MetricHelpTrendPresentation = .averaged
+    /// The same number `latestText` was formatted from, carried numerically so
+    /// the chart can mark it.
+    ///
+    /// The line itself cannot show it: `chartPoints` drops the still-open bucket
+    /// on purpose, and the last closed bucket is a mean, so a reading that
+    /// arrives mid-bucket is diluted — a card reading 1,835 mA sat above a line
+    /// ending at 918 mA, which is (1835 + 0) / 2. Both figures were right and
+    /// they still contradicted each other, because they are not the same
+    /// measurement. Kept as a separate unconnected mark rather than appended to
+    /// `points` so the mean-bucket line keeps its own meaning.
+    var currentValue: Double? = nil
+    /// When `currentValue` was read. Deliberately its own real timestamp rather
+    /// than the last bucket's: the reading belongs to a later moment, and
+    /// stacking it on the last bucket's x would read as "that bucket was 1,835".
+    /// The cost is that Charts widens the x domain slightly, shifting the bucket
+    /// points left by about one bucket's width.
+    var currentTimestamp: Date? = nil
     /// Shown instead of the chart when there are not yet two samples.
     var waitingText: String = dashboardText("p.adapter_trend_waiting")
 

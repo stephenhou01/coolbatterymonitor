@@ -1288,6 +1288,12 @@
     "p.help_average_power_window_end": "区間終了時の累積電力量",
     "p.help_average_power_samples": "この平均が対象とする残量計の毎秒読み取り回数",
     "p.help_average_power_span": "2 回の読み取りの間に実際に経過した時間",
-    "shell.measured_watts": "%.1f W · 実測値"
+    "shell.measured_watts": "%.1f W · 実測値",
+    "shell.fitted_watts": "約 %.1f W · フィッティング値",
+    "shell.fitted_milliamps": "約 %d mA · フィッティング値",
+    "shell.copy_diagnostic_report": "診断レポート",
+    "shell.copy_diagnostic_report_hint": "システムの生フィールド、その実際の型、そこから算出した結果。クリップボードにのみコピーされ、送信も保存もしません。",
+    "shell.copy": "コピー",
+    "shell.copied": "コピーしました"
   }
 }
