@@ -91,6 +91,20 @@ battery_monitor_require_tools \
     swiftc codesign spctl plutil grep python3 tee tail awk find mkdir ps rmdir shasum sleep unlink \
     || exit 1
 
+# 源码级静态门禁。几十毫秒、不触发任何构建，但必须在编译前跑，改坏了就别浪费
+# 一次完整编译。
+#
+# 挂在这里而不是只让人「改文档后手动运行」，是因为它拦的一类漂移只在源码里看得
+# 出来：趋势卡漏传 currentValue 时，最新读数只停在卡片顶部而折线末点是旧的桶均
+# 值（实测 1,835mA 对 918mA、11.51W 对 5.4W）。运行型断言守不住这类遗漏——它只
+# 能遍历一份手写的面板名单，名单外的卡照样漏。而漏传的人通常一行文档都不碰，
+# 原先那条「改文档后运行」的规则等于把守卫放在他不会经过的门后面。
+echo "▸ 源码与文档静态门禁（check-doc-maps）"
+if ! python3 "$ROOT/Scripts/check-doc-maps.py"; then
+    echo "静态门禁未通过，未进入构建阶段。" >&2
+    exit 1
+fi
+
 source "$TESTKIT/Scripts/load-qa-config.sh"
 load_battery_monitor_qa_config
 TEAM_ID="$QA_TEAM_ID"

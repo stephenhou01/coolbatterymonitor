@@ -8,7 +8,7 @@
 
 ## 硬边界速查
 
-以下九条不可妥协，任何 QA 动作前先确认：
+以下十条不可妥协，任何 QA 动作前先确认：
 
 1. 全项目只有一个测试 App：`QATests/Run/UserTest/BatteryMonitor-UserTest.app`，Bundle ID `com.stephen.BatteryMonitor-UserTest`，`CFBundleExecutable=BatteryMonitor-UserTest` 全程不可变。
 2. 不得创建第二个测试 App、时间戳副本或改名产物；不得替换正式主 App。
@@ -19,10 +19,11 @@
 7. 只使用 `QATests/Run/` 下的隔离 HOME，不得读写用户真实的 `Application Support/BatteryMonitor`。
 8. 禁止递归删除与批量扩大删除目标；每条删除命令只含一个已解析、已核实的明确文件路径，目录仅在确认为空后非递归移除。
 9. 纯编译或本地验证通过不等于发布就绪；未经明确授权不改版本号、构建号、签名、Entitlements 或发布配置，不执行 Archive、公证上传、商店上传与公开发布。
+10. `run-test-app.sh` 每个阶段开跑前自动执行 `python3 Scripts/check-doc-maps.py`，不通过即停在编译之前；不得为了跑测试而跳过或注释该门禁。详见 `Docs/qa/build-and-verify.md`。
 
 ## 渐进式路由：只打开命中的分片
 
-正文已拆成 `Docs/qa/` 分片。速查九条对所有任务生效；下面按手上的线索只打开命中的一片，
+正文已拆成 `Docs/qa/` 分片。速查十条对所有任务生效；下面按手上的线索只打开命中的一片，
 不要默认通读四片。
 
 | 手上的任务 | 打开这一片 |

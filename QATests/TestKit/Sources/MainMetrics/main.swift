@@ -2001,6 +2001,30 @@ expect(oneHourTrend.count == 20,
 let downsampledDayTrend = MetricHelpTrendRange.twentyFourHours.chartPoints(from: dayTrendPoints)
 expect(downsampledDayTrend.count == 40,
        "最近 24 小时自动按 36 分钟间隔显示 40 点 [\(downsampledDayTrend.count)]")
+// 16:40 实测：卡片顶部 1,835mA，折线末点 918mA。分桶口径没有错——开放桶按
+// 设计排除，最后一个已关闭桶是均值，(1835+0)/2 = 917.5。这条锁住该行为不被
+// 改动，最新读数改由独立的 currentValue 标记点承载。
+let dilutedBucketFixture =
+    (0...9).map { minute in
+        MetricHelpTrendPoint(timestamp: trendBase.addingTimeInterval(Double(minute) * 60), value: 0)
+    }
+    + [
+        MetricHelpTrendPoint(timestamp: trendBase.addingTimeInterval(550), value: 1_835),
+        MetricHelpTrendPoint(timestamp: trendBase.addingTimeInterval(610), value: 1_835),
+    ]
+let dilutedTrend = MetricHelpTrendRange.tenMinutes.chartPoints(from: dilutedBucketFixture)
+expect(dilutedTrend.last.map { abs($0.value - 917.5) < 0.001 } == true
+       && !dilutedTrend.contains(where: { $0.value == 1_835 }),
+       "开放桶仍按设计排除，末桶仍是均值，最新读数不靠折线承载"
+        + " [末点=\(dilutedTrend.last.map { String($0.value) } ?? "nil")]")
+
+let dischargeCurrentTrendHelp = DashboardHelp.dischargingCurrent(overviewDischarging)
+expect(dischargeCurrentTrendHelp.trend?.currentValue
+        == overviewDischarging.batteryDischargingCurrentMilliamps.map(Double.init)
+       && dischargeCurrentTrendHelp.trend?.currentValue == 1_102,
+       "折线的当前值标记与卡片数字同源，不各自取数"
+        + " [标记=\(dischargeCurrentTrendHelp.trend?.currentValue.map { String($0) } ?? "nil")]")
+
 let adapterStateFixture = [
     MetricHelpTrendPoint(timestamp: trendBase, value: 65),
     MetricHelpTrendPoint(timestamp: trendBase.addingTimeInterval(5 * 60), value: 0),
@@ -2178,6 +2202,38 @@ for (name, panel) in panelsWithTrend {
     expect(panel.trend?.isPlottable == true,
            "\(name) 的问号面板带得出趋势图 [\(panel.trend?.points.count ?? -1) 点]")
 }
+// 折线只画封闭桶，最新读数一律靠 currentValue 标记点承载。漏传一张卡，
+// 那张卡的顶部数字就会和折线末点长期打架（实测 11.51W 对 5.4W、1835mA 对
+// 918mA）。这里逐张兜住，不靠改动的人记得。
+// 温度单独一组：0℃ 是解析失败的哨兵值，折线本身也用 `> 0` 滤掉，
+// 所以只有拿到真实温度时才该出现标记点。
+var warmTrendData = wholeMacInputData
+warmTrendData.temperatureCelsius = 30.4
+let warmTrendSnapshot = DashboardMetricSnapshot(data: warmTrendData, realtimeData: adapterPoints)
+expect(DashboardHelp.temperature(warmTrendSnapshot).trend?.currentValue == 30.4
+       && DashboardHelp.temperature(trendSnapshot).trend?.currentValue == nil,
+       "温度有真实读数时才带当前值标记点，0℃ 哨兵值不画点")
+
+let panelsNeedingCurrentMark: [(String, MetricHelpContent)] = panelsWithTrend.filter {
+    $0.0 != "电池温度"
+} + [
+    ("电池电量", DashboardHelp.stateOfCharge(trendSnapshot)),
+    ("放电功率", DashboardHelp.dischargingPower(trendSnapshot)),
+    ("充电电流", DashboardHelp.chargingCurrent(trendSnapshot)),
+    ("放电电流", DashboardHelp.dischargingCurrent(trendSnapshot)),
+    ("系统充满时间", DashboardHelp.timeToFull(trendSnapshot)),
+]
+for (name, panel) in panelsNeedingCurrentMark {
+    expect(panel.trend?.currentValue != nil,
+           "\(name) 的折线带当前值标记点，最新读数不会只停在卡片顶部")
+}
+for (name, panel) in panelsNeedingCurrentMark {
+    expect(panel.trend?.currentTimestamp != nil,
+           "\(name) 的当前值标记点带真实读取时刻，不复用桶中心时间")
+}
+expect(DashboardHelp.stateOfCharge(trendSnapshot).additionalTrends
+        .allSatisfy { $0.currentValue != nil },
+       "电量帮助的两张 mAh 子图同样带当前值标记点")
 expect(DashboardHelp.adapterPower(trendSnapshot).adapterUsage?.trend.isPlottable == true,
        "适配器功率问号面板用独立的规格阶梯历史")
 expect(DashboardHelp.temperature(trendSnapshot).trend?.unit == "℃"
@@ -3771,6 +3827,139 @@ do {
            && (stable.chargeSpeed.acceptedValue?.measuredWindowSeconds ?? 0) >= 120,
            "两帧稳定功率持续使用最新V×I；近2分钟容量窗口只校正充电速度为实测")
 
+    // 16:18 拔线实测：方向已判为放电但只有 1/2 帧，phase 停在 estimated 约两分钟。
+    // 期间电量计先沉默一分钟（Amperage 仍是 0），再发布 -570mA。
+    var unplugResolver = PowerAssessmentResolver()
+    _ = unplugResolver.resolve(stagedInput(
+        poll: 0, gauge: 0, current: -600, capacity: 3_900, maxCapacity: 4_100
+    ))
+    var gaugeSilent = unplugResolver.resolve(stagedInput(
+        poll: 10, gauge: 10, current: 0, voltage: 12.97,
+        capacity: 3_900, maxCapacity: 4_100,
+        external: false, rawExternal: false, directInput: 0, viInput: 0
+    ))
+    for poll in stride(from: 20.0, through: 60.0, by: 10.0) {
+        gaugeSilent = unplugResolver.resolve(stagedInput(
+            poll: poll, gauge: 10, current: 0, voltage: 12.97,
+            capacity: 3_900, maxCapacity: 4_100,
+            external: false, rawExternal: false, directInput: 0, viInput: 0
+        ))
+    }
+    let freshNegative = unplugResolver.resolve(stagedInput(
+        poll: 70, gauge: 70, current: -570, voltage: 12.97,
+        capacity: 3_890, maxCapacity: 4_100,
+        external: false, rawExternal: false, directInput: 0, viInput: 0
+    ))
+    var gaugeSilentData = BatteryData()
+    gaugeSilentData.isOnAC = false
+    gaugeSilentData.powerAssessment = gaugeSilent
+    let gaugeSilentSnapshot = DashboardMetricSnapshot(data: gaugeSilentData, realtimeData: [])
+    // 主机负载 10W ÷ 12.97V = 771mA。断电后电池是唯一来源，所以这个反推可以在
+    // 电量计沉默期顶上，但必须标成拟合值，不能冒充电量计读数。
+    expect(gaugeSilent.batteryFlow.state == .discharging
+           && gaugeSilent.batteryFlow.phase != .stable
+           && gaugeSilent.batteryFlow.fittedCurrentMilliamps == 771
+           && gaugeSilentSnapshot.batteryDischargingCurrentMilliamps == 771
+           && abs((gaugeSilentSnapshot.batteryDischargingPowerWatts ?? -1) - 10) < 0.001
+           && gaugeSilentSnapshot.batteryDischargingPowerQuality == .fitted
+           && gaugeSilentSnapshot.isBatteryDischargeFitted,
+           "电量计沉默期用主机负载÷电池电压反推，标拟合值而不是留横线"
+            + " [phase=\(gaugeSilent.batteryFlow.phase.rawValue)"
+            + ", mA=\(String(describing: gaugeSilentSnapshot.batteryDischargingCurrentMilliamps))"
+            + ", Q=\(String(describing: gaugeSilentSnapshot.batteryDischargingPowerQuality))]")
+    expect(DashboardMetricSnapshot.qualifiedCurrentText(milliamps: 771, isFitted: true)
+            == "约 771 mA · 拟合值"
+           && DashboardMetricSnapshot.qualifiedCurrentText(milliamps: 617, isFitted: false)
+            == "617 mA",
+           "电流卡只在拟合态带后缀，实测与稳定态保持裸数字")
+
+    // 连主机负载都拿不到时不许凭空造数：仍旧是横线。
+    var blindResolver = PowerAssessmentResolver()
+    _ = blindResolver.resolve(stagedInput(
+        poll: 0, gauge: 0, current: -600, capacity: 3_900, maxCapacity: 4_100
+    ))
+    let blind = blindResolver.resolve(stagedInput(
+        poll: 10, gauge: 10, current: 0, voltage: 12.97,
+        capacity: 3_900, maxCapacity: 4_100,
+        external: false, rawExternal: false, directInput: 0, viInput: 0,
+        systemPower: 0, systemLoad: 0
+    ))
+    var blindData = BatteryData()
+    blindData.isOnAC = false
+    blindData.powerAssessment = blind
+    let blindSnapshot = DashboardMetricSnapshot(data: blindData, realtimeData: [])
+    expect(blind.batteryFlow.fittedCurrentMilliamps == nil
+           && blindSnapshot.batteryDischargingCurrentMilliamps == nil
+           && blindSnapshot.batteryDischargingPowerWatts == nil,
+           "没有主机负载可用时不拟合，放电两卡保持横线")
+    var freshNegativeData = BatteryData()
+    freshNegativeData.isOnAC = false
+    freshNegativeData.powerAssessment = freshNegative
+    let freshNegativeSnapshot = DashboardMetricSnapshot(
+        data: freshNegativeData, realtimeData: []
+    )
+    expect(freshNegative.batteryFlow.phase != .stable
+           && freshNegativeSnapshot.batteryDischargingCurrentMilliamps == 570
+           && abs((freshNegativeSnapshot.batteryDischargingPowerWatts ?? -1) - 7.3929) < 0.001
+           && freshNegativeSnapshot.batteryDischargingPowerQuality == .estimated,
+           "第一份合格负向观测立即给出放电电流和同源V×I功率并标估算，不等第二帧"
+            + " [phase=\(freshNegative.batteryFlow.phase.rawValue)"
+            + ", mA=\(String(describing: freshNegativeSnapshot.batteryDischargingCurrentMilliamps))"
+            + ", W=\(String(describing: freshNegativeSnapshot.batteryDischargingPowerWatts))]")
+    // 三档递进的关键一环：本 epoch 一旦有真实帧，拟合值必须让位，
+    // 否则推算数字会盖住电量计的实测。
+    expect(freshNegative.batteryFlow.fittedCurrentMilliamps == nil
+           && !freshNegativeSnapshot.isBatteryDischargeFitted,
+           "电量计在本 epoch 发布后停止拟合，观测值优先于反推值")
+
+    expect(PowerValueQuality.fitted < PowerValueQuality.estimated
+           && PowerValueQuality.estimated < PowerValueQuality.stable,
+           "质量强弱只有一处定义：拟合 < 估算 < 稳定")
+    let fittedBucketBase = Date(timeIntervalSince1970: 1_800)
+    func qualitySample(_ quality: PowerValueQuality?, at offset: TimeInterval) -> RealtimeDataPoint {
+        RealtimeDataPoint(
+            timestamp: fittedBucketBase.addingTimeInterval(offset),
+            voltage: 12.9, amperage: -700, power: 9, temperature: 30, percent: 80,
+            inputPower: 0, adapterVoltage: nil, adapterCurrent: nil, isOnAC: false,
+            rawCurrentCapacity: nil, adapterRatedPower: nil, adapterDescription: nil,
+            adapterOutputPower: nil, batteryPower: -9, chargingPower: nil,
+            cycleCount: nil, healthPercent: nil, batteryPowerQuality: quality
+        )
+    }
+    let twoFitted = TelemetryHistoryArchive.appending(
+        qualitySample(.fitted, at: 10),
+        to: TelemetryHistoryArchive.appending(qualitySample(.fitted, at: 0), to: [])
+    )
+    let fittedPlusStable = TelemetryHistoryArchive.appending(
+        qualitySample(.stable, at: 10),
+        to: TelemetryHistoryArchive.appending(qualitySample(.fitted, at: 0), to: [])
+    )
+    let stableOnly = TelemetryHistoryArchive.appending(
+        qualitySample(.stable, at: 10),
+        to: TelemetryHistoryArchive.appending(qualitySample(.stable, at: 0), to: [])
+    )
+    expect(twoFitted.last?.batteryPowerQuality == .fitted
+           && fittedPlusStable.last?.batteryPowerQuality == .fitted
+           && stableOnly.last?.batteryPowerQuality == .stable,
+           "归档合并取较弱一档且同档幂等：拟合+拟合仍是拟合，不被提升成估算"
+            + " [两拟合=\(String(describing: twoFitted.last?.batteryPowerQuality))]")
+
+    // 未知枚举值以前会让整份历史文件被 try? 吞成空数组，而不是只丢一个字段。
+    let futureQualityJSON = """
+    [{"timestamp": 1000, "voltage": 12.9, "amperage": -700, "power": 9,
+      "temperature": 30, "percent": 80, "isOnAC": false,
+      "batteryPowerQuality": "quantum", "batteryPowerOrigin": "fromTheFuture",
+      "batteryFlowPhase": "teleported", "measurementStage": "unheardOf"}]
+    """
+    let survivedUnknownEnums = (try? JSONDecoder().decode(
+        [RealtimeDataPoint].self, from: Data(futureQualityJSON.utf8)
+    )) ?? []
+    expect(survivedUnknownEnums.count == 1
+           && survivedUnknownEnums.first?.batteryPowerQuality == nil
+           && survivedUnknownEnums.first?.amperage == -700,
+           "未来版本写入的未知枚举值只降级为 nil，不会让整份历史解码失败"
+            + " [解出=\(survivedUnknownEnums.count) 条]")
+
     var zeroResolver = PowerAssessmentResolver()
     var zeroInput = zeroResolver.resolve(stagedInput(
         poll: 0, gauge: 0, current: 800, capacity: 3_800, maxCapacity: 4_100,
@@ -4083,6 +4272,70 @@ do {
            "复述保留原帧观测时刻，卡片“上次”不跳到探针时间")
     expect(carried.systemLoad.blockers.isEmpty,
            "复述不再挂 waitingForGaugeFrame，折线不打 E")
+}
+
+// ── 诊断报告：远端机器只能给日志加截图，自检必须替维护者点出根因
+do {
+    print("── 诊断报告：类型误读自检")
+
+    // 另一台机器实测：整机功率显示成 1,091,582,484 W。那是 9.0142W 的 float32
+    // 位模式 0x41103A14 被当整数读，界面上完全看不出来。
+    let poisoned: [String: Any] = [
+        "BatteryData": ["SystemPower": 1_091_582_484],
+        "Voltage": 12_813,
+        "Amperage": 2_862,
+    ]
+    expect(DiagnosticReport.kind(of: DiagnosticReport.rawValue(poisoned, "BatteryData.SystemPower"))
+            == "integer",
+           "报告如实报出 CFNumber 真实类型是整数，而不是 as? Double 的结果")
+    let hint = DiagnosticReport.float32BitPattern(1_091_582_484 as NSNumber)
+    expect(hint.map { abs($0 - 9.0142) < 0.001 } == true,
+           "整数按 float32 位模式重解释得到 9.0142W"
+            + " [\(hint.map { String($0) } ?? "nil")]")
+
+    var poisonedData = BatteryData()
+    poisonedData.isOnAC = true
+    let poisonedSnapshot = DashboardMetricSnapshot(data: poisonedData, realtimeData: [])
+    let poisonedFindings = DiagnosticReport.findings(
+        registry: poisoned, snapshot: poisonedSnapshot
+    )
+    expect(poisonedFindings.contains { $0.level == .critical && $0.text.contains("float32") },
+           "自检直接点名 float32 位模式误读，维护者不必自己反推数字"
+            + " [\(poisonedFindings.map(\.text).joined(separator: " | ").prefix(120))]")
+
+    // 本机这类正常机器给的是真浮点，不能误报。
+    let healthy: [String: Any] = ["BatteryData": ["SystemPower": 7.7032833099365234]]
+    expect(DiagnosticReport.kind(of: DiagnosticReport.rawValue(healthy, "BatteryData.SystemPower"))
+            == "real"
+           && DiagnosticReport.float32BitPattern(7.7032833099365234 as NSNumber) == nil,
+           "浮点字段不做位模式重解释，正常机器不被误报")
+    let healthyFindings = DiagnosticReport.findings(
+        registry: healthy, snapshot: poisonedSnapshot
+    )
+    expect(!healthyFindings.contains { $0.level >= .warning },
+           "正常浮点读数不产生 warning 及以上结论")
+
+    let report = DiagnosticReport.make(
+        registry: poisoned,
+        snapshot: poisonedSnapshot,
+        samples: [],
+        environment: DiagnosticReport.Environment(
+            appVersion: "1.3", appBuild: "8",
+            systemVersion: "Version 26.0", hardwareModel: "MacBookPro18,3",
+            generatedAt: Date(timeIntervalSince1970: 1_700_000_000)
+        )
+    )
+    expect(report.contains("MacBookPro18,3") && report.contains("Version 26.0")
+           && report.contains("1.3") && report.contains("8"),
+           "报告含机型、系统版本与 App 版本构建号，便于区分机型差异")
+    expect(report.contains("== raw fields ==") && report.contains("== values the app is showing ==")
+           && report.contains("== verdict ==") && report.contains("== findings =="),
+           "报告同时给出底层原始字段与 App 当前输出，两者并排才能定位")
+    // 隐私红线：截图可以打码，日志里的序列号不会，所以根本不收集。
+    for forbidden in ["Serial", "serial", "BatterySerialNumber", "DeviceName"] {
+        expect(!report.contains(forbidden),
+               "诊断报告不含 \(forbidden)，用户才敢原样贴出来")
+    }
 }
 
 print("\n" + (failures == 0 ? "✅ 全部通过" : "❌ \(failures) 项失败"))
