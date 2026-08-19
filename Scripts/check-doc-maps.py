@@ -107,6 +107,14 @@ LOCALIZATION_KEY = re.compile(
     r"app|lang|tip|gauge|status)\.[A-Za-z0-9_.-]+"
 )
 UI_NON_LOCALIZATION_TOKENS = {"appearance.mode"}
+
+# 这些折线的显示值本身就是窗口聚合或状态时间线，不存在「更晚的瞬时值」，
+# 硬加当前值标记点等于凭空编一个数。加进来必须写明理由。
+TREND_WITHOUT_CURRENT_MARK = {
+    "averagePower",   # 10/30 分钟平均功率：卡片值就是窗口结果
+    "dischargeRate",  # 容量放电速度：同上，窗口测得的速率
+    "adapterPower",   # 充电器规格阶梯：状态时间线，不是数值序列
+}
 LOCALIZATION_SCOPE_PREFIXES = (
     "app-shell/",
     "overview/",
@@ -330,6 +338,56 @@ def check_ui_localization_keys(failures: list[str]) -> int:
     return len(ui_tokens)
 
 
+def check_trend_current_marks(failures: list[str]) -> int:
+    """每张折线都要带 `currentValue` 当前值标记点。
+
+    折线只画已封闭的分桶均值，当前那个未完成的桶按设计被丢弃，所以刚读到的值
+    不在线上。实测代价：卡片顶部 1,835 mA 而折线末点 918 mA（即 (1835+0)/2），
+    以及顶部 11.51 W 而末点 5.4 W。两个数字都对，却互相矛盾，因为不是同一个
+    测量。修法是让 `MetricHelpTrend.currentValue` 承载最新读数。
+
+    之所以要脚本来查而不是靠人记：这个字段第一次加的时候只覆盖了 4 处，另外
+    11 处漏掉了——而当时的单元测试也只点名验证了其中一张卡，跟着一起漏。手写
+    的面板名单同样会腐烂。这里直接对源码数，谁新增一张折线卡忘了传就当场拦住。
+    """
+    views = ROOT / "BatteryMonitor/Views"
+    seen_functions: set[str] = set()
+    total = 0
+    for path in sorted(views.glob("DashboardHelp*.swift")):
+        lines = path.read_text(encoding="utf-8").splitlines()
+        starts = [i for i, line in enumerate(lines) if "MetricHelpTrend(" in line]
+        for order, index in enumerate(starts):
+            total += 1
+            # 只看到下一个构造点为止：否则 `additionalTrends` 里的相邻折线会
+            # 互相顶包，前一个缺标记也会被后一个的 currentValue 蒙过去。
+            stop = starts[order + 1] if order + 1 < len(starts) else len(lines)
+            block = lines[index + 1 : min(stop, index + 40)]
+            owner = "<file scope>"
+            for line in reversed(lines[:index]):
+                match = re.search(r"func (\w+)", line)
+                if match:
+                    owner = match.group(1)
+                    break
+            seen_functions.add(owner)
+            if any("currentValue:" in line for line in block):
+                continue
+            if owner in TREND_WITHOUT_CURRENT_MARK:
+                continue
+            failures.append(
+                "折线缺少 currentValue 当前值标记点，最新读数会只停在卡片顶部："
+                f"{path.relative_to(ROOT)}:{index + 1} 的 {owner}()。"
+                "该折线确实没有「更新的瞬时值」时，把函数名加进 "
+                "TREND_WITHOUT_CURRENT_MARK 并说明理由"
+            )
+    # 豁免名单会腐烂：函数改名或删除后，这条豁免就在无声地放行别的东西。
+    for allowed in sorted(TREND_WITHOUT_CURRENT_MARK):
+        if allowed not in seen_functions:
+            failures.append(
+                f"TREND_WITHOUT_CURRENT_MARK 豁免的 {allowed}() 已不存在，请删掉这条豁免"
+            )
+    return total
+
+
 def main() -> None:
     failures: list[str] = []
     add_missing_path_failures(failures)
@@ -344,6 +402,7 @@ def main() -> None:
     swift_count = check_code_map(failures)
     feature_count, anchor_count, feature_file_count = check_feature_map(failures)
     ui_key_count = check_ui_localization_keys(failures)
+    trend_count = check_trend_current_marks(failures)
 
     if failures:
         for failure in failures:
@@ -357,7 +416,8 @@ def main() -> None:
         f"{feature_count} 个 Feature ID 可从 UI 到达，"
         f"{anchor_count} 个代码符号锚点可解析，"
         f"{feature_file_count} 个功能链支持文件存在，"
-        f"{ui_key_count} 个 UI key 存在；QA 路径无漂移"
+        f"{ui_key_count} 个 UI key 存在，"
+        f"{trend_count} 条折线的当前值标记点齐备；QA 路径无漂移"
     )
 
 
