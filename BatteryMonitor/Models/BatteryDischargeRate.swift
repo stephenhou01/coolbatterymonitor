@@ -45,6 +45,13 @@ enum BatteryDischargeRate {
     static let rawObservationGap: TimeInterval = BatteryService.liveRefreshInterval * 2.5
     static let archivedObservationGap: TimeInterval = TelemetryHistoryArchive.bucketDuration * 2.1
 
+    /// Separates a calibration jump from ordinary gauge wobble. Measured on a
+    /// 4,082 mAh pack: `AppleRawMaxCapacity` read 4081 → 4082 → 4080 inside three
+    /// minutes, one change per ~110 seconds. A real calibration moves tens to
+    /// hundreds of milliamp-hours, so 0.5% (~20 mAh here) leaves a tenfold margin
+    /// over the ±2 mAh wobble.
+    static let maximumMaxCapacityDriftFraction = 0.005
+
     static func observationWasInterrupted(previous: Date?, current: Date) -> Bool {
         guard let previous else { return false }
         return current.timeIntervalSince(previous) > rawObservationGap
@@ -67,7 +74,25 @@ enum BatteryDischargeRate {
                 ? archivedObservationGap
                 : rawObservationGap
             if point.timestamp.timeIntervalSince(previous.timestamp) > gapLimit { return true }
-            if point.rawMaxCapacity != previous.rawMaxCapacity { return true }
+            // Only a calibration-sized move closes the segment. Closing on any
+            // change at all reset the window every ~110 seconds on real hardware
+            // — faster than `minimumWindowSeconds` could ever fill — so the card
+            // published nothing while the battery was plainly draining. The rate
+            // is immune to the wobble either way: `drop` comes from the two
+            // `rawCurrentCapacity` endpoints and the denominator is the single
+            // `fullChargeCapacity` scalar, not the per-point value.
+            switch (previous.rawMaxCapacity, point.rawMaxCapacity) {
+            case (nil, nil):
+                break
+            case let (previousMax?, currentMax?):
+                let drift = Double(abs(currentMax - previousMax))
+                if drift > Double(fullChargeCapacity) * maximumMaxCapacityDriftFraction {
+                    return true
+                }
+            default:
+                // The denominator appeared or vanished; the basis is not comparable.
+                return true
+            }
             guard let previousCapacity = previous.rawCurrentCapacity,
                   let currentCapacity = point.rawCurrentCapacity else { return true }
             // A rising counter means charging or gauge recalibration. Either way,

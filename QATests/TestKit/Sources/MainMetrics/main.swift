@@ -2503,6 +2503,7 @@ func dischargeSamples(
     step: TimeInterval = 10,
     onAC: Bool = false,
     amperage: Double = -1_000,
+    maxCapacity: (Int) -> Int? = { _ in nil },
     capacity: (Int) -> Int?
 ) -> [RealtimeDataPoint] {
     (0..<count).map { index in
@@ -2514,7 +2515,8 @@ func dischargeSamples(
             temperature: 31,
             percent: 70,
             isOnAC: onAC,
-            rawCurrentCapacity: capacity(index)
+            rawCurrentCapacity: capacity(index),
+            rawMaxCapacity: maxCapacity(index)
         )
     }
 }
@@ -2549,6 +2551,42 @@ if case let .measured(point) = standardState {
 } else {
     expect(false, "完整五分钟放电窗口应产生实测值 [\(standardState)]")
 }
+
+// 真机上电量计几乎每帧都在微调 FCC：实测 Mac16,12 三分钟内 4081 → 4082 → 4080，
+// 约 110 秒一次，比 240 秒的最小窗口更快。旧口径「变了就断段」让这张卡在真机上
+// 空了 13 分钟而电池明明在掉电。夹具此前一律把 rawMaxCapacity 写死，漏掉了这条路径。
+let wobblingMaxCapacity = dischargeSamples(
+    count: 31,
+    endingAt: dischargeNow,
+    maxCapacity: { index in 4_107 + [0, 1, -1][index % 3] }
+) { index in
+    4_000 - (index / 6) * 6
+}
+if case let .measured(point) = BatteryDischargeRate.resolve(
+    data: dischargeBattery, samples: wobblingMaxCapacity, now: dischargeNow
+) {
+    // 分母取传入的 FCC 标量，不是逐点值，所以抖动一点都不进计算结果。
+    let expected = 30.0 / 4_107.0 * 100 / 5
+    expect(abs(point.percentPerMinute - expected) < 0.0001
+           && point.windowSeconds == 300,
+           "FCC 每帧 ±2mAh 抖动不断段，速度与恒定 FCC 时逐位一致 [\(point.percentPerMinute)]")
+} else {
+    expect(false, "FCC 抖动幅度远小于校准阈值时必须仍出实测值")
+}
+
+// 校准是跳变。阈值是 FCC 的 0.5%（4_107 上约 20.5mAh），+60 必须照旧断段：
+// 断点后只剩 150 秒，不足 minimumWindowSeconds。
+let calibratedMaxCapacity = dischargeSamples(
+    count: 31,
+    endingAt: dischargeNow,
+    maxCapacity: { index in index < 15 ? 4_107 : 4_167 }
+) { index in
+    4_000 - (index / 6) * 6
+}
+expect(BatteryDischargeRate.resolve(data: dischargeBattery,
+                                    samples: calibratedMaxCapacity,
+                                    now: dischargeNow) == .collecting,
+       "FCC 跳变超过 0.5% 判为校准，照旧断段而不是把跳变算进速度")
 
 let flatDischarge = dischargeSamples(count: 31, endingAt: dischargeNow) { _ in 4_000 }
 expect(BatteryDischargeRate.resolve(data: dischargeBattery,
@@ -4398,6 +4436,20 @@ do {
     for key in ["DesignCapacity", "PackReserve", "MaxCapacity"] {
         expect(report.contains(key), "raw 段收录 \(key)，健康度才能自证")
     }
+
+    // raw 段是手写清单，values 段遍历卡片枚举，两者会脱节。实测漏过一次：四档平均
+    // 功率写 collecting、输入电压写 absent，而成因 key 一个都没印，报告自证不了。
+    for path in [SystemLoadAverage.accumulatedFieldPath, SystemLoadAverage.countFieldPath] {
+        expect(report.contains(path),
+               "raw 段收录 \(path)，四档平均功率空着时才分得清没计数器和在预热")
+    }
+    for key in ["PowerTelemetryData.SystemVoltageIn", "PowerTelemetryData.SystemCurrentIn"] {
+        expect(report.contains(key),
+               "raw 段收录 \(key)，采集端的 fallback 取到 0 才不会被误读成 absent")
+    }
+    // 写死列宽会截断更长的 key，截断后上面的 contains 全过、报告里却是残缺名字。
+    expect(report.contains(SystemLoadAverage.countFieldPath + " "),
+           "最长的 raw key 完整印出，不被列宽截断")
 
     // 窗口值必须带上它实际覆盖了多少，否则一个数字看不出可不可信。
     expect(report.contains("13.120 W") && report.contains("gaugeSamples=59")

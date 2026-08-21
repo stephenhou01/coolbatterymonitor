@@ -21,6 +21,8 @@
 - `values` 段必须覆盖总览页**每一张卡**，且由 `DashboardOverviewMetricGroup.defaultMetrics` 与 `DashboardOverviewMetric` 驱动遍历，不得手写行。`DiagnosticReport.cardLine` 的 `switch` 穷尽全部指标，新增一张卡漏加会编译失败；`MainMetrics` 另有断言核对二十张卡逐张在报告里有一行，兜住 `defaultMetrics` 漏挂的情况。手写版曾只印八行，缺的十二张恰好包含健康度和四档平均功率。
 - 窗口聚合值（`averagePower` 四档、`dischargeRate`）必须连同**实际覆盖跨度**一起印：平均功率带 `state` / `span` / `gaugeSamples` / 累计器端点，放电速度带 `window` / `samples` / 容量端点。只印一个数字无法判断它可不可信，也无法复算。
 - 健康度必须同时印 `system` 与 `raw` 两个口径及三个输入（`AppleRawMaxCapacity` / `DesignCapacity` / `PackReserve`），因为首选公式是逆推的（见 `BatteryHardwareDetail.systemHealthPercent`）。缺任一输入，维护者就无法拿系统设置里的百分比判断是公式不适用于该机型还是取值本身错了。
+- `raw` 段必须收录**每张空卡的成因 key**，包括采集端的 fallback key。它是手写清单，会跟 `values` 段脱节：实测一份真实报告里四档平均功率写 `collecting`、`inputVoltage` 写 `absent`，而 `AccumulatedSystemLoad` / `SystemLoadAccumulatorCount` / `SystemVoltageIn` / `SystemCurrentIn` 一个都没印——报告分不出「这台机器没有计数器」和「刚启动在预热」，也把 fallback 取到的 0 显示成取不到。`MainMetrics` 逐个断言这四个 key 在段内。
+- `raw` 段列宽按清单里最长 key 计算，不写死。`padding(toLength:)` 对更长的字符串是**截断**：写死 34 时 `PowerTelemetryData.SystemLoadAccumulatorCount`（45 字符）会印成残缺名字，而 `contains(key)` 类断言照过。
 - `samples` 表头与数据行走同一个 `row()` 列宽函数。手写表头会漂移：`quality` 列宽正好等于 `estimated` 的九字符时，它与 `onAC` 之间一个空格都不剩，输出成 `estimatedyes`。
 
 ---

@@ -306,10 +306,18 @@ struct DiagnosticReport {
         let paths = [
             "BatteryData.SystemPower",
             "PowerTelemetryData.SystemLoad",
+            // 四档平均功率是这两个累加器的差分。缺了它们，四张卡写 collecting 时
+            // 报告分不出「这台机器没有计数器」和「刚启动还没攒够两次观测」。
+            SystemLoadAverage.accumulatedFieldPath,
+            SystemLoadAverage.countFieldPath,
             "PowerTelemetryData.BatteryPower",
             "PowerTelemetryData.SystemPowerIn",
+            // 采集端是 VoltageIn ?? SystemVoltageIn。只印主 key 会把「fallback 取到
+            // 0」显示成 absent，看着像取不到，其实是没插电。两个都印才分得清。
             "PowerTelemetryData.VoltageIn",
+            "PowerTelemetryData.SystemVoltageIn",
             "PowerTelemetryData.CurrentIn",
+            "PowerTelemetryData.SystemCurrentIn",
             "Voltage",
             "Amperage",
             "InstantAmperage",
@@ -328,9 +336,12 @@ struct DiagnosticReport {
             "FullyCharged",
             "AdapterDetails.Watts",
         ]
+        // 列宽按最长 key 算。写死宽度时 `padding(toLength:)` 会把更长的 key 截断，
+        // 而累加器那两个名字就比原来的 34 长。
+        let keyWidth = (paths.map(\.count).max() ?? 34) + 1
         for path in paths {
             let raw = rawValue(registry, path)
-            var line = "  \(path.padding(toLength: 34, withPad: " ", startingAt: 0))"
+            var line = "  \(path.padding(toLength: keyWidth, withPad: " ", startingAt: 0))"
                 + " \(kind(of: raw).padding(toLength: 8, withPad: " ", startingAt: 0))"
                 + " \(describe(raw))"
             if let hint = float32BitPattern(raw), saneWatts.contains(hint) {
