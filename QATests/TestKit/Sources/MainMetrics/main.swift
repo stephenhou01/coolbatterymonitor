@@ -4315,14 +4315,59 @@ do {
     expect(!healthyFindings.contains { $0.level >= .warning },
            "正常浮点读数不产生 warning 及以上结论")
 
+    // `estimated` 恰好九字符，与 quality 列宽相等。上一版表头是手写字符串、数据行
+    // 是 padding 出来的，两边一撞就输出成 `estimatedyes`，所以这里专挑它当样本。
+    let reportSampleAt = Date(timeIntervalSince1970: 1_700_000_000)
+    let alignmentSample = RealtimeDataPoint(
+        timestamp: reportSampleAt,
+        voltage: 13.182,
+        amperage: 662,
+        power: 9.923,
+        temperature: 30.5,
+        percent: 96,
+        inputPower: nil,
+        adapterVoltage: nil,
+        adapterCurrent: nil,
+        isOnAC: true,
+        batteryPower: 8.73,
+        batteryPowerQuality: .estimated
+    )
+    let averages = SystemLoadAverageSet(
+        states: [.oneMinute: .measured(SystemLoadAveragePoint(
+            timestamp: reportSampleAt,
+            window: .oneMinute,
+            watts: 13.12,
+            startAccumulated: 1_000,
+            endAccumulated: 1_787,
+            startCount: 100,
+            endCount: 159,
+            windowSeconds: 59,
+            gaugeSampleCount: 59,
+            segmentID: 1
+        ))],
+        histories: [:]
+    )
+    let rate = BatteryDischargeRateState.measured(BatteryDischargeRatePoint(
+        timestamp: reportSampleAt,
+        percentPerMinute: -0.42,
+        olderCapacityMilliampHours: 3_913,
+        newerCapacityMilliampHours: 3_800,
+        fullChargeCapacityMilliampHours: 4_096,
+        windowSeconds: 300,
+        segmentID: 1,
+        sampleCount: 30
+    ))
+
     let report = DiagnosticReport.make(
         registry: poisoned,
         snapshot: poisonedSnapshot,
-        samples: [],
+        samples: [alignmentSample],
+        loadAverages: averages,
+        dischargeRate: rate,
         environment: DiagnosticReport.Environment(
             appVersion: "1.3", appBuild: "8",
             systemVersion: "Version 26.0", hardwareModel: "MacBookPro18,3",
-            generatedAt: Date(timeIntervalSince1970: 1_700_000_000)
+            generatedAt: reportSampleAt
         )
     )
     expect(report.contains("MacBookPro18,3") && report.contains("Version 26.0")
@@ -4331,6 +4376,58 @@ do {
     expect(report.contains("== raw fields ==") && report.contains("== values the app is showing ==")
            && report.contains("== verdict ==") && report.contains("== findings =="),
            "报告同时给出底层原始字段与 App 当前输出，两者并排才能定位")
+
+    // 覆盖率：报告的用途是证明界面上那个数从哪来，所以每张卡都得有一行。第一版
+    // 手写了八行，缺的十二张恰好包含健康度和四档平均功率。
+    let groupedMetrics = DashboardOverviewMetricGroup.allCases.flatMap(\.defaultMetrics)
+    let ungrouped = Set(DashboardOverviewMetric.allCases).subtracting(groupedMetrics)
+    expect(ungrouped.isEmpty,
+           "每个指标都归属某一分组，否则报告按分组遍历时会漏印"
+            + " [游离 \(ungrouped.map(\.rawValue).sorted())]")
+    let missingCards = DashboardOverviewMetric.allCases.filter {
+        !report.contains("  " + $0.rawValue.padding(toLength: 20, withPad: " ", startingAt: 0) + ": ")
+    }
+    expect(missingCards.isEmpty,
+           "\(DashboardOverviewMetric.allCases.count) 张总览卡每张都在报告里有一行"
+            + " [缺 \(missingCards.map(\.rawValue).sorted())]")
+
+    // 健康度是逆推公式，三个输入缺一个就无法拿系统设置的百分比复算。
+    expect(report.contains("rawMax=") && report.contains("design=")
+           && report.contains("packReserve="),
+           "健康度印出逆推公式的三个输入")
+    for key in ["DesignCapacity", "PackReserve", "MaxCapacity"] {
+        expect(report.contains(key), "raw 段收录 \(key)，健康度才能自证")
+    }
+
+    // 窗口值必须带上它实际覆盖了多少，否则一个数字看不出可不可信。
+    expect(report.contains("13.120 W") && report.contains("gaugeSamples=59")
+           && report.contains("accumulated=1000->1787"),
+           "平均功率印出瓦数、电量计采样数与累计器端点，可直接复算")
+    expect(report.contains("state=unavailable"),
+           "没有数据的窗口如实标 unavailable，不留空值让人当成 0 W")
+    expect(report.contains("window=300s") && report.contains("capacity=3913->3800"),
+           "放电速度带上实际窗口与容量端点，只印百分比无法判断可信度")
+
+    // 列对齐：表头和数据行现在走同一个 row()，这条断言守住它们不再各自漂移。
+    let reportLines = report.split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
+    func columnStart(_ line: String, _ token: String) -> Int? {
+        line.range(of: token).map { line.distance(from: line.startIndex, to: $0.lowerBound) }
+    }
+    expect(!report.contains("estimatedyes"),
+           "quality 与 onAC 之间保留分隔，不粘成 estimatedyes")
+    if let header = reportLines.first(where: { $0.contains("battPow") }),
+       let dataRow = reportLines.first(where: { $0.contains("estimated") }) {
+        expect(columnStart(header, "onAC") == columnStart(dataRow, "yes"),
+               "onAC 列在表头与数据行从同一列开始"
+                + " [表头 \(columnStart(header, "onAC") ?? -1)"
+                + " 数据 \(columnStart(dataRow, "yes") ?? -1)]")
+        expect(columnStart(header, "quality") == columnStart(dataRow, "estimated"),
+               "quality 列在表头与数据行从同一列开始"
+                + " [表头 \(columnStart(header, "quality") ?? -1)"
+                + " 数据 \(columnStart(dataRow, "estimated") ?? -1)]")
+    } else {
+        expect(false, "报告里应有 samples 表头与一行 estimated 数据")
+    }
     // 隐私红线：截图可以打码，日志里的序列号不会，所以根本不收集。
     for forbidden in ["Serial", "serial", "BatterySerialNumber", "DeviceName"] {
         expect(!report.contains(forbidden),

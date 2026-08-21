@@ -163,12 +163,130 @@ struct DiagnosticReport {
         return result
     }
 
+    // MARK: - 每张总览卡的单行值
+
+    /// 一张总览卡在报告里的值。
+    ///
+    /// 用穷尽 `switch` 而不是手写一串 `append`：新增一张卡时编译器会在这里当场
+    /// 报错，逼着人把它加进报告。上一版是手写的，二十张卡只印了八张，漏掉的恰好
+    /// 包含健康度和四档平均功率——也就是最需要现场数据来核对的那几个。
+    static func cardLine(
+        _ metric: DashboardOverviewMetric,
+        snapshot: DashboardMetricSnapshot,
+        loadAverages: SystemLoadAverageSet,
+        dischargeRate: BatteryDischargeRateState
+    ) -> String {
+        let detail = snapshot.data.hardwareDetail
+        func watts(_ value: Double?) -> String {
+            value.map { String(format: "%.3f W", $0) } ?? "—"
+        }
+
+        switch metric {
+        case .batteryLevel:
+            return "\(snapshot.data.percent)%"
+        case .batteryVoltage:
+            return String(format: "%.3f V", snapshot.voltageVolts)
+        case .health:
+            // 首选口径是逆推公式（见 BatteryHardwareDetail.systemHealthPercent），
+            // 所以两个口径连三个输入一起印：只有这样维护者才能拿系统设置里的百分比
+            // 对照，判断是公式在这台机型上不成立，还是取值本身就错了。
+            return String(format: "%.1f%%", snapshot.healthPercent)
+                + "  system=" + (detail.systemHealthPercent.map { String(format: "%.2f", $0) } ?? "nil")
+                + "  raw=" + (detail.rawHealthPercent.map { String(format: "%.2f", $0) } ?? "nil")
+                + "  (rawMax=\(detail.appleRawMaxCapacity)"
+                + " design=\(detail.designCapacity)"
+                + " packReserve=\(detail.packReserve))"
+        case .cycles:
+            return "\(snapshot.data.cycleCount)"
+        case .temperature:
+            return String(format: "%.2f C", snapshot.data.temperatureCelsius)
+        case .dischargePower:
+            return watts(snapshot.batteryDischargingPowerWatts)
+                + "  quality=\(snapshot.batteryDischargingPowerQuality?.rawValue ?? "nil")"
+        case .dischargeCurrent:
+            return (snapshot.batteryDischargingCurrentMilliamps.map { "\($0) mA" } ?? "—")
+                + "  fitted=\(snapshot.isBatteryDischargeFitted)"
+        case .dischargeRate:
+            return dischargeRateLine(dischargeRate)
+        case .chargingPower:
+            return watts(snapshot.batteryChargingPowerWatts)
+        case .chargingCurrent:
+            return snapshot.batteryChargingCurrentMilliamps.map { "\($0) mA" } ?? "—"
+        case .timeToFull:
+            return snapshot.timeToFullMinutes.map { "\($0) min" } ?? "—"
+        case .adapterPower:
+            return (snapshot.data.chargerWattage > 0
+                    ? "\(snapshot.data.chargerWattage) W rated"
+                    : "—")
+                + "  onAC=\(snapshot.data.isOnAC)"
+        case .adapterOutputPower:
+            return watts(snapshot.adapterOutputPowerWatts)
+        case .inputVoltage:
+            return snapshot.inputVoltageMillivolts.map { "\($0) mV" } ?? "—"
+        case .inputCurrent:
+            return snapshot.inputCurrentMilliamps.map { "\($0) mA" } ?? "—"
+        case .currentPower:
+            return watts(snapshot.qualifiedCurrentPowerWatts)
+                + "  quality=\(snapshot.currentPowerQuality?.rawValue ?? "nil")"
+        case .averagePower1m, .averagePower5m, .averagePower10m, .averagePower30m:
+            guard let window = metric.averageWindow else { return "—" }
+            return averagePowerLine(loadAverages.state(window))
+        }
+    }
+
+    // MARK: - 窗口值的单行格式
+
+    /// 放电速度连同实际窗口、采样数和容量端点一起印。
+    ///
+    /// 只印一个 `%/min` 没法判断可信度：这个速率是容量计数器两端相减除以时间，
+    /// 窗口偏短或采样偏少时同一个百分比的含义完全不同，而端点容量还能让维护者
+    /// 直接复算。
+    static func dischargeRateLine(_ state: BatteryDischargeRateState) -> String {
+        guard let point = state.measuredPoint else {
+            switch state {
+            case .collecting: return "—  state=collecting"
+            case .notDischarging: return "—  state=notDischarging"
+            case .unavailable: return "—  state=unavailable"
+            case .measured: return "—"
+            }
+        }
+        return String(format: "%.2f %%/min", point.percentPerMinute)
+            + "  window=\(Int(point.windowSeconds.rounded()))s"
+            + "  samples=\(point.sampleCount)"
+            + "  capacity=\(point.olderCapacityMilliampHours)->"
+            + "\(point.newerCapacityMilliampHours)"
+            + " of \(point.fullChargeCapacityMilliampHours) mAh"
+    }
+
+    /// 平均功率连同状态、真实跨度和电量计采样数一起印。
+    ///
+    /// `partial` 必须带上它实际覆盖的跨度：那是真实测得的均值，只是窗口比卡片
+    /// 标题短，不标出来就等于把短窗口的结果当整窗口报。累计器端点一并给出，
+    /// 因为整个值就是 `Δaccumulated ÷ Δcount ÷ 1000`，印出来即可复算。
+    static func averagePowerLine(_ state: SystemLoadAverageState) -> String {
+        func line(_ point: SystemLoadAveragePoint, _ name: String) -> String {
+            String(format: "%.3f W", point.watts)
+                + "  state=\(name)"
+                + "  span=\(Int(point.windowSeconds.rounded()))s"
+                + "  gaugeSamples=\(point.gaugeSampleCount)"
+                + "  accumulated=\(point.startAccumulated)->\(point.endAccumulated)"
+        }
+        switch state {
+        case let .measured(point): return line(point, "measured")
+        case let .partial(point): return line(point, "partial")
+        case .collecting: return "—  state=collecting"
+        case .unavailable: return "—  state=unavailable"
+        }
+    }
+
     // MARK: - 组装
 
     static func make(
         registry: [String: Any]?,
         snapshot: DashboardMetricSnapshot,
         samples: [RealtimeDataPoint],
+        loadAverages: SystemLoadAverageSet,
+        dischargeRate: BatteryDischargeRateState,
         environment: Environment
     ) -> String {
         let stamp = ISO8601DateFormatter()
@@ -198,6 +316,11 @@ struct DiagnosticReport {
             "CurrentCapacity",
             "AppleRawCurrentCapacity",
             "AppleRawMaxCapacity",
+            "MaxCapacity",
+            // 健康度的两个分母。首选公式是逆推的，所以这三个输入必须在报告里，
+            // 否则维护者拿不到能对照「设置 → 电池 → 最大容量」复算的数据。
+            "DesignCapacity",
+            "PackReserve",
             "Temperature",
             "CycleCount",
             "IsCharging",
@@ -217,24 +340,22 @@ struct DiagnosticReport {
         }
         out.append("")
 
+        // 直接遍历总览页自己的分组和卡片枚举，而不是手写一串 append。报告的用途
+        // 是证明界面上那个数从哪来，所以「界面有哪些卡」这件事只能有一个来源。
         out.append("== values the app is showing ==")
-        out.append("  currentPowerWatts        : "
-                   + (snapshot.qualifiedCurrentPowerWatts.map { String(format: "%.3f", $0) } ?? "—")
-                   + "  quality=\(snapshot.currentPowerQuality?.rawValue ?? "nil")")
-        out.append("  adapterOutputPowerWatts  : "
-                   + (snapshot.adapterOutputPowerWatts.map { String(format: "%.3f", $0) } ?? "—"))
-        out.append("  batteryChargingPowerW    : "
-                   + (snapshot.batteryChargingPowerWatts.map { String(format: "%.3f", $0) } ?? "—"))
-        out.append("  batteryDischargingPowerW : "
-                   + (snapshot.batteryDischargingPowerWatts.map { String(format: "%.3f", $0) } ?? "—")
-                   + "  quality=\(snapshot.batteryDischargingPowerQuality?.rawValue ?? "nil")")
-        out.append("  batteryDischargingmA     : "
-                   + (snapshot.batteryDischargingCurrentMilliamps.map(String.init) ?? "—")
-                   + "  fitted=\(snapshot.isBatteryDischargeFitted)")
-        out.append("  batteryChargingmA        : "
-                   + (snapshot.batteryChargingCurrentMilliamps.map(String.init) ?? "—"))
-        out.append("  percent / voltage        : \(snapshot.data.percent)% / "
-                   + String(format: "%.3f V", snapshot.voltageVolts))
+        out.append("(one line per overview card, in the five groups the page uses)")
+        for group in DashboardOverviewMetricGroup.allCases {
+            out.append("-- \(group.rawValue) --")
+            for metric in group.defaultMetrics {
+                out.append("  "
+                           + metric.rawValue.padding(toLength: 20, withPad: " ", startingAt: 0)
+                           + ": "
+                           + cardLine(metric,
+                                      snapshot: snapshot,
+                                      loadAverages: loadAverages,
+                                      dischargeRate: dischargeRate))
+            }
+        }
         out.append("")
 
         out.append("== verdict ==")
@@ -256,7 +377,6 @@ struct DiagnosticReport {
         out.append("")
 
         out.append("== last \(min(20, samples.count)) samples ==")
-        out.append("  time      amp     volt     power    battPow  quality   onAC")
         // `%s` takes a C string, not a Swift String, so every column here is
         // interpolated and padded rather than run through String(format:).
         let clock = DateFormatter()
@@ -266,17 +386,31 @@ struct DiagnosticReport {
                 ? text
                 : String(repeating: " ", count: width - text.count) + text
         }
+        func left(_ text: String, _ width: Int) -> String {
+            text.padding(toLength: max(width, text.count), withPad: " ", startingAt: 0)
+        }
+        // 表头和数据行走同一个 row()，否则两边各自漂移：上一版表头是手写的字符串，
+        // 而 quality 列宽正好等于 `estimated` 的九个字符，于是它和 onAC 之间一个
+        // 空格都不剩，输出成了 `estimatedyes`。
+        func row(
+            _ time: String, _ amp: String, _ volt: String, _ power: String,
+            _ battPow: String, _ quality: String, _ onAC: String
+        ) -> String {
+            "  \(left(time, 8))  \(column(amp, 6))  \(column(volt, 7))"
+                + "  \(column(power, 8))  \(column(battPow, 7))"
+                + "  \(left(quality, 9))  \(onAC)"
+        }
+        out.append(row("time", "amp", "volt", "power", "battPow", "quality", "onAC"))
         for point in samples.suffix(20) {
-            let quality = (point.batteryPowerQuality?.rawValue ?? "nil")
-                .padding(toLength: 9, withPad: " ", startingAt: 0)
-            out.append(
-                "  \(clock.string(from: point.timestamp))"
-                + "  \(column(String(format: "%.0f", point.amperage), 6))"
-                + "  \(column(String(format: "%.3f", point.voltage), 7))"
-                + "  \(column(String(format: "%.3f", point.power), 8))"
-                + "  \(column(point.batteryPower.map { String(format: "%.2f", $0) } ?? "—", 7))"
-                + "  \(quality)\(point.isOnAC ? "yes" : "no")"
-            )
+            out.append(row(
+                clock.string(from: point.timestamp),
+                String(format: "%.0f", point.amperage),
+                String(format: "%.3f", point.voltage),
+                String(format: "%.3f", point.power),
+                point.batteryPower.map { String(format: "%.2f", $0) } ?? "—",
+                point.batteryPowerQuality?.rawValue ?? "nil",
+                point.isOnAC ? "yes" : "no"
+            ))
         }
         out.append("")
 

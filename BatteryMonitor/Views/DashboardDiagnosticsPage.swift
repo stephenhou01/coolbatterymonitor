@@ -86,6 +86,8 @@ private struct DiagnosticReportCard: View {
                 realtimeData: batteryService.realtimeData
             ),
             samples: batteryService.realtimeData,
+            loadAverages: batteryService.systemLoadAverages,
+            dischargeRate: batteryService.dischargeRateState,
             environment: DiagnosticReport.Environment(
                 appVersion: Bundle.main
                     .object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "?",
