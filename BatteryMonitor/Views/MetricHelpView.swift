@@ -72,11 +72,12 @@ struct MetricTrendChart: View {
         return MetricHelpDrawer.nearestTrendPoint(trend.points, to: selectedDate)
     }
 
-    /// Give every label enough horizontal room. The 10/20/40-point ranges are
-    /// intentionally scrollable instead of compressing labels until they overlap.
-    private var chartWidth: CGFloat {
-        max(390, CGFloat(max(trend.points.count - 1, 0)) * 52 + 76)
-    }
+    /// Where the scroll window has been dragged to, or nil for "follow the
+    /// newest reading" — which is how it starts and what it returns to whenever a
+    /// new bucket closes. Keeping the untouched state as nil rather than a
+    /// concrete date avoids having to seed it before the first render, which
+    /// would show the oldest bucket for a frame and then jump.
+    @State private var scrollX: Date?
 
     private var lowestValue: Double {
         trend.points.map(\.value).min() ?? 0
@@ -84,6 +85,73 @@ struct MetricTrendChart: View {
 
     private var highestValue: Double {
         trend.points.map(\.value).max() ?? 0
+    }
+
+    /// Typical spacing between plotted points. Median rather than mean so one
+    /// long gap in an event series does not stretch the axis padding.
+    private var medianPointGap: TimeInterval {
+        let dates = trend.points.map(\.timestamp).sorted()
+        guard dates.count > 1 else { return 60 }
+        let gaps = zip(dates, dates.dropFirst()).map { $1.timeIntervalSince($0) }.sorted()
+        return max(gaps[gaps.count / 2], 1)
+    }
+
+    /// Pin the x scale by domain instead of padding its range. `.plotDimension`
+    /// padding insets the plotted marks without moving the axis labels with
+    /// them, which left every time label sitting a short distance to the right
+    /// of the point it belongs to. Padding the domain keeps marks and ticks on
+    /// one mapping, so a point sits exactly on its own gridline.
+    private var xDomain: ClosedRange<Date> {
+        let dates = trend.points.map(\.timestamp).sorted()
+        let first = dates.first ?? Date()
+        let last = max(dates.last ?? first, trend.currentTimestamp ?? first)
+        let pad = medianPointGap * 0.6
+        return first.addingTimeInterval(-pad)...last.addingTimeInterval(pad)
+    }
+
+    /// How much of the domain is on screen at once, in seconds. Charts scrolls
+    /// the plot content while keeping both axes pinned, which is the whole reason
+    /// this replaced an outer `ScrollView`: that one scrolled the y-axis labels
+    /// out of the viewport along with the line, leaving a chart with no scale.
+    ///
+    /// 8.5 buckets, because the drawer is a fixed 470pt wide: about 340pt of plot
+    /// after the y-axis gutter, and an 8.5pt monospaced `HH:mm` measures 32pt, so
+    /// anything tighter than ~40pt per bucket starts colliding. Returning the
+    /// full span when it is shorter leaves short series unscrolled.
+    private var visibleDomainLength: TimeInterval {
+        let full = xDomain.upperBound.timeIntervalSince(xDomain.lowerBound)
+        return min(full, medianPointGap * 8.5)
+    }
+
+    /// Left edge of the window that shows the newest reading.
+    private var trailingScrollX: Date {
+        xDomain.upperBound.addingTimeInterval(-visibleDomainLength)
+    }
+
+    /// `chartScrollPosition` needs a non-optional plottable, so nil resolves to
+    /// the trailing edge on every read.
+    private var scrollBinding: Binding<Date> {
+        Binding(get: { scrollX ?? trailingScrollX }, set: { scrollX = $0 })
+    }
+
+    /// The two endpoints of the dashed stub joining the last closed bucket to
+    /// the live diamond. Empty whenever there is no current reading, so metrics
+    /// without one are unchanged.
+    private var currentLink: [CurrentLinkPoint] {
+        guard let current = trend.currentValue,
+              let currentAt = trend.currentTimestamp,
+              let last = trend.points.last,
+              currentAt > last.timestamp else { return [] }
+        return [
+            CurrentLinkPoint(id: 0, timestamp: last.timestamp, value: last.value),
+            CurrentLinkPoint(id: 1, timestamp: currentAt, value: current)
+        ]
+    }
+
+    private struct CurrentLinkPoint: Identifiable {
+        let id: Int
+        let timestamp: Date
+        let value: Double
     }
 
     /// Keep labels inside the plot at vertical extrema. Intermediate points
@@ -98,153 +166,194 @@ struct MetricTrendChart: View {
     }
 
     var body: some View {
-        ScrollView(.horizontal, showsIndicators: true) {
-            Chart {
-                ForEach(Array(trend.points.enumerated()), id: \.element.id) { index, point in
-                    LineMark(
-                        x: .value("Time", point.timestamp),
-                        y: .value("Value", point.value),
-                        series: .value("Segment", point.segmentID)
-                    )
-                    .foregroundStyle(trend.tint)
-                    .lineStyle(StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round))
-                    .interpolationMethod(trend.presentation == .stateChanges ? .stepStart : .linear)
+        Chart {
+            ForEach(Array(trend.points.enumerated()), id: \.element.id) { index, point in
+                LineMark(
+                    x: .value("Time", point.timestamp),
+                    y: .value("Value", point.value),
+                    series: .value("Segment", point.segmentID)
+                )
+                .foregroundStyle(trend.tint)
+                .lineStyle(StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round))
+                .interpolationMethod(trend.presentation == .stateChanges ? .stepStart : .linear)
 
+                PointMark(
+                    x: .value("Point time", point.timestamp),
+                    y: .value("Point value", point.value)
+                )
+                .foregroundStyle(trend.tint)
+                .symbolSize(24)
+                .annotation(
+                    position: dataLabelPosition(for: point, index: index),
+                    alignment: .center,
+                    spacing: 4,
+                    overflowResolution: .init(x: .fit(to: .chart), y: .fit(to: .chart))
+                ) {
+                    Text(MetricHelpDrawer.trendDataLabelText(
+                        point,
+                        unit: trend.unit,
+                        fractionDigits: trend.valueFractionDigits
+                    ))
+                    .font(.system(size: 8.5, weight: .semibold, design: .monospaced))
+                    .foregroundStyle(AppTheme.textPrimary)
+                    .monospacedDigit()
+                    .fixedSize()
+                    .padding(.horizontal, 4)
+                    .padding(.vertical, 2)
+                    .background(RoundedRectangle(cornerRadius: 5)
+                        .fill(AppTheme.surfaceRaised.opacity(0.92)))
+                    .overlay(RoundedRectangle(cornerRadius: 5)
+                        .stroke(trend.tint.opacity(0.22)))
+                }
+
+                if point.quality == .fitted {
                     PointMark(
-                        x: .value("Point time", point.timestamp),
-                        y: .value("Point value", point.value)
+                        x: .value("Fitted time", point.timestamp),
+                        y: .value("Fitted value", point.value)
                     )
+                    .foregroundStyle(AppTheme.surfaceRaised)
+                    .symbolSize(10)
+                }
+            }
+
+            if let ceiling = trend.ceiling, ceiling > 0 {
+                RuleMark(y: .value("Ceiling", ceiling))
+                    .foregroundStyle(AppTheme.batteryYellow.opacity(0.7))
+                    .lineStyle(StrokeStyle(lineWidth: 1, dash: [4, 4]))
+            }
+
+            // Dashed, and on its own series, because the diamond is a live
+            // reading while the line is closed-bucket means: a solid join
+            // would claim the current value is a bucket like the others.
+            // With no join at all the chart simply read as broken.
+            ForEach(currentLink) { link in
+                LineMark(
+                    x: .value("Link time", link.timestamp),
+                    y: .value("Link value", link.value),
+                    series: .value("Segment", Int.min)
+                )
+                .foregroundStyle(trend.tint.opacity(0.55))
+                .lineStyle(StrokeStyle(lineWidth: 1.5, lineCap: .round, dash: [3, 3]))
+                .interpolationMethod(trend.presentation == .stateChanges ? .stepStart : .linear)
+            }
+
+            // Sits outside the ForEach on purpose, so it joins no bucket
+            // `series`. Putting it in as a single-element segment would
+            // instead have it picked up by the generic PointMark above,
+            // given a bucket-style annotation, and counted into
+            // `nearestTrendPoint`, `trendXAxisTickDates` and `chartWidth` —
+            // all of which treat it as a mean bucket, which is exactly what
+            // it is not. The dashed link above carries no annotation and
+            // enters none of those, so that stays true.
+            if let current = trend.currentValue, let currentAt = trend.currentTimestamp {
+                PointMark(
+                    x: .value("Current time", currentAt),
+                    y: .value("Current value", current)
+                )
+                .foregroundStyle(trend.tint)
+                .symbol(.diamond)
+                .symbolSize(44)
+                .annotation(
+                    position: .top,
+                    alignment: .center,
+                    spacing: 4,
+                    overflowResolution: .init(x: .fit(to: .chart), y: .fit(to: .chart))
+                ) {
+                    Text(
+                        trend.unit.isEmpty
+                            ? trend.formattedValue(current)
+                            : "\(trend.formattedValue(current)) \(trend.unit)"
+                    )
+                    .font(.system(size: 8.5, weight: .bold, design: .monospaced))
                     .foregroundStyle(trend.tint)
-                    .symbolSize(24)
-                    .annotation(
-                        position: dataLabelPosition(for: point, index: index),
-                        alignment: .center,
-                        spacing: 4,
-                        overflowResolution: .init(x: .fit(to: .chart), y: .fit(to: .chart))
-                    ) {
-                        Text(MetricHelpDrawer.trendDataLabelText(
-                            point,
+                    .monospacedDigit()
+                    .fixedSize()
+                    .padding(.horizontal, 4)
+                    .padding(.vertical, 2)
+                    .background(RoundedRectangle(cornerRadius: 5)
+                        .fill(AppTheme.surfaceRaised.opacity(0.92)))
+                    .overlay(RoundedRectangle(cornerRadius: 5)
+                        .stroke(trend.tint.opacity(0.5)))
+                }
+            }
+
+            if let hovered = hoveredPoint {
+                RuleMark(x: .value("Hovered", hovered.timestamp))
+                    .foregroundStyle(trend.tint.opacity(0.5))
+                    .lineStyle(StrokeStyle(lineWidth: 1, dash: [3, 3]))
+                    .annotation(position: .top, alignment: .leading, spacing: 2, overflowResolution: .init(x: .fit(to: .chart), y: .fit(to: .chart))) {
+                        Text(MetricHelpDrawer.trendHoverText(
+                            hovered,
                             unit: trend.unit,
                             fractionDigits: trend.valueFractionDigits
                         ))
-                        .font(.system(size: 8.5, weight: .semibold, design: .monospaced))
+                        .font(.system(size: 9.5, weight: .semibold, design: .monospaced))
                         .foregroundStyle(AppTheme.textPrimary)
                         .monospacedDigit()
                         .fixedSize()
-                        .padding(.horizontal, 4)
-                        .padding(.vertical, 2)
-                        .background(RoundedRectangle(cornerRadius: 5)
-                            .fill(AppTheme.surfaceRaised.opacity(0.92)))
-                        .overlay(RoundedRectangle(cornerRadius: 5)
-                            .stroke(trend.tint.opacity(0.22)))
+                        .padding(.horizontal, 7)
+                        .padding(.vertical, 4)
+                        .background(RoundedRectangle(cornerRadius: 7)
+                            .fill(AppTheme.surfaceRaised.opacity(0.96)))
+                        .overlay(RoundedRectangle(cornerRadius: 7)
+                            .stroke(AppTheme.cardBorder))
                     }
-
-                    if point.quality == .fitted {
-                        PointMark(
-                            x: .value("Fitted time", point.timestamp),
-                            y: .value("Fitted value", point.value)
-                        )
-                        .foregroundStyle(AppTheme.surfaceRaised)
-                        .symbolSize(10)
-                    }
-                }
-
-                if let ceiling = trend.ceiling, ceiling > 0 {
-                    RuleMark(y: .value("Ceiling", ceiling))
-                        .foregroundStyle(AppTheme.batteryYellow.opacity(0.7))
-                        .lineStyle(StrokeStyle(lineWidth: 1, dash: [4, 4]))
-                }
-
-                // Sits outside the ForEach on purpose, so it joins no `series`
-                // and Charts draws no line to it. Putting it in as a
-                // single-element segment would instead have it picked up by the
-                // generic PointMark above, given a bucket-style annotation, and
-                // counted into `nearestTrendPoint`, `trendXAxisTickDates` and
-                // `chartWidth` — all of which treat it as a mean bucket, which
-                // is exactly what it is not.
-                if let current = trend.currentValue, let currentAt = trend.currentTimestamp {
-                    PointMark(
-                        x: .value("Current time", currentAt),
-                        y: .value("Current value", current)
-                    )
+                PointMark(x: .value("Hovered", hovered.timestamp),
+                          y: .value("Value", hovered.value))
                     .foregroundStyle(trend.tint)
-                    .symbol(.diamond)
-                    .symbolSize(44)
-                    .annotation(
-                        position: .top,
-                        alignment: .center,
-                        spacing: 4,
-                        overflowResolution: .init(x: .fit(to: .chart), y: .fit(to: .chart))
-                    ) {
-                        Text(
-                            trend.unit.isEmpty
-                                ? trend.formattedValue(current)
-                                : "\(trend.formattedValue(current)) \(trend.unit)"
-                        )
-                        .font(.system(size: 8.5, weight: .bold, design: .monospaced))
-                        .foregroundStyle(trend.tint)
-                        .monospacedDigit()
-                        .fixedSize()
-                        .padding(.horizontal, 4)
-                        .padding(.vertical, 2)
-                        .background(RoundedRectangle(cornerRadius: 5)
-                            .fill(AppTheme.surfaceRaised.opacity(0.92)))
-                        .overlay(RoundedRectangle(cornerRadius: 5)
-                            .stroke(trend.tint.opacity(0.5)))
-                    }
-                }
-
-                if let hovered = hoveredPoint {
-                    RuleMark(x: .value("Hovered", hovered.timestamp))
-                        .foregroundStyle(trend.tint.opacity(0.5))
-                        .lineStyle(StrokeStyle(lineWidth: 1, dash: [3, 3]))
-                        .annotation(position: .top, alignment: .leading, spacing: 2, overflowResolution: .init(x: .fit(to: .chart), y: .fit(to: .chart))) {
-                            Text(MetricHelpDrawer.trendHoverText(
-                                hovered,
-                                unit: trend.unit,
-                                fractionDigits: trend.valueFractionDigits
-                            ))
-                            .font(.system(size: 9.5, weight: .semibold, design: .monospaced))
-                            .foregroundStyle(AppTheme.textPrimary)
-                            .monospacedDigit()
-                            .fixedSize()
-                            .padding(.horizontal, 7)
-                            .padding(.vertical, 4)
-                            .background(RoundedRectangle(cornerRadius: 7)
-                                .fill(AppTheme.surfaceRaised.opacity(0.96)))
-                            .overlay(RoundedRectangle(cornerRadius: 7)
-                                .stroke(AppTheme.cardBorder))
-                        }
-                    PointMark(x: .value("Hovered", hovered.timestamp),
-                              y: .value("Value", hovered.value))
-                        .foregroundStyle(trend.tint)
-                        .symbolSize(46)
-                }
+                    .symbolSize(46)
             }
-            .chartXSelection(value: $selectedDate)
-            .chartXAxis {
-                AxisMarks(values: MetricHelpDrawer.trendXAxisTickDates(trend.points)) { _ in
-                    AxisGridLine().foregroundStyle(AppTheme.contrastOverlay(0.04))
-                    AxisValueLabel(format: .dateTime.hour().minute())
-                        .foregroundStyle(AppTheme.textTertiary)
-                }
-            }
-            .chartXScale(range: .plotDimension(startPadding: 40, endPadding: 40))
-            .chartYAxis {
-                AxisMarks(position: .leading, values: .automatic(desiredCount: 3)) { value in
-                    AxisGridLine().foregroundStyle(AppTheme.contrastOverlay(0.05))
-                    AxisValueLabel {
-                        if let number = value.as(Double.self) {
-                            Text("\(trend.formattedValue(number))\(trend.unit)")
-                        }
-                    }
-                    .foregroundStyle(AppTheme.textTertiary)
-                }
-            }
-            .chartYScale(domain: domain)
-            .frame(width: chartWidth, height: height)
         }
-        .defaultScrollAnchor(.trailing)
+        .chartXSelection(value: $selectedDate)
+        .chartXAxis {
+            AxisMarks(values: MetricHelpDrawer.trendXAxisTickDates(trend.points)) { _ in
+                // The pull line the label hangs from. Every plotted bucket
+                // gets one, so a point can be traced straight down to the
+                // minute it was measured — and any residual offset between
+                // mark and tick is visible instead of guessed at.
+                AxisGridLine()
+                    .foregroundStyle(AppTheme.contrastOverlay(0.11))
+                AxisTick(length: 4)
+                    .foregroundStyle(AppTheme.contrastOverlay(0.2))
+                // Collision resolution off: the tick set is already thinned
+                // to what fits, and silently hiding labels would undo the
+                // point of labelling every bucket.
+                AxisValueLabel(
+                    format: .dateTime.hour().minute(),
+                    anchor: .top,
+                    collisionResolution: .disabled
+                )
+                .font(.system(size: 8.5, weight: .medium, design: .monospaced))
+                .foregroundStyle(AppTheme.textTertiary)
+            }
+        }
+        .chartXScale(domain: xDomain)
+        .chartYAxis {
+            AxisMarks(position: .leading, values: .automatic(desiredCount: 3)) { value in
+                AxisGridLine().foregroundStyle(AppTheme.contrastOverlay(0.05))
+                AxisValueLabel {
+                    if let number = value.as(Double.self) {
+                        Text("\(trend.formattedValue(number))\(trend.unit)")
+                    }
+                }
+                .foregroundStyle(AppTheme.textTertiary)
+            }
+        }
+        .chartYScale(domain: domain)
+        // Charts' own scrolling, not an outer ScrollView: it moves the plot
+        // content while leaving both axes in place. The previous wrapper
+        // scrolled the y-axis labels away with the line, so any series long
+        // enough to scroll — eight buckets was already enough — lost its
+        // scale entirely.
+        .chartScrollableAxes(.horizontal)
+        .chartXVisibleDomain(length: visibleDomainLength)
+        .chartScrollPosition(x: scrollBinding)
+        // Follow each newly closed bucket, which the old trailing scroll anchor
+        // did for free. Between buckets the window stays where it was dragged to,
+        // so scrolling back to read older readings is not undone a second later.
+        .onChange(of: trend.points.last?.timestamp) { _, _ in
+            scrollX = nil
+        }
         .frame(height: height)
     }
 
@@ -668,26 +777,41 @@ struct MetricHelpDrawer: View {
     }
 
     /// A horizontally scrolling chart needs ticks selected from its real
-    /// buckets. Automatic ticks are chosen for the full off-screen chart and
-    /// can leave the current viewport with only one time label.
-    static func trendXAxisTickDates(
-        _ points: [MetricHelpTrendPoint],
-        minimumPointGap: Int = 2
-    ) -> [Date] {
-        let dates = points.map(\.timestamp)
-        guard dates.count > 1 else { return dates }
+    /// buckets. Automatic ticks are chosen for the full off-screen chart and can
+    /// leave the current viewport with only one time label.
+    ///
+    /// Every plotted bucket gets its own label. The chart is scrollable and
+    /// sized per point precisely so there is room for that: tracing a point down
+    /// should land on the minute it was measured, not somewhere between two
+    /// labelled minutes.
+    ///
+    /// `.stateChanges` series are event times, not a fixed grid, so ticks closer
+    /// together than 55% of the typical gap are dropped — two charger events
+    /// seconds apart would otherwise print two labels on top of each other.
+    /// Evenly spaced bucket series keep every tick, because there every gap
+    /// equals the median.
+    static func trendXAxisTickDates(_ points: [MetricHelpTrendPoint]) -> [Date] {
+        let dates = points.map(\.timestamp).sorted()
+        guard dates.count > 1, let finalDate = dates.last else { return dates }
 
-        let gap = max(1, minimumPointGap)
-        var indexes = Array(stride(from: 0, to: dates.count, by: gap))
-        let finalIndex = dates.count - 1
-        if indexes.last != finalIndex {
-            if let last = indexes.last, finalIndex - last < gap {
-                indexes[indexes.count - 1] = finalIndex
+        let gaps = zip(dates, dates.dropFirst()).map { $1.timeIntervalSince($0) }.sorted()
+        let minimumGap = gaps[gaps.count / 2] * 0.55
+
+        var kept: [Date] = [dates[0]]
+        for date in dates.dropFirst() {
+            guard let previous = kept.last else { continue }
+            if date.timeIntervalSince(previous) >= minimumGap { kept.append(date) }
+        }
+        // The end of the window is the reading a viewer looks for first, so it
+        // takes over the tick it would have crowded rather than being dropped.
+        if kept.last != finalDate {
+            if kept.count > 1 {
+                kept[kept.count - 1] = finalDate
             } else {
-                indexes.append(finalIndex)
+                kept.append(finalDate)
             }
         }
-        return indexes.map { dates[$0] }
+        return kept
     }
 
     private func comparisonResultCard(_ item: MetricHelpResult, primary: Bool) -> some View {

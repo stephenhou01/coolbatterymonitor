@@ -45,7 +45,11 @@ Bundle ID: com.stephen.BatteryMonitor-UserTest
 `snapshot-menubar` 不在 `all` 内**，因为它们是产物生成型阶段（写 PNG 供人工比对），需要时
 单独运行；脚本收尾会打印实际执行的阶段名，不得把 `all` 通过表述为快照阶段也已通过。
 
-`snapshot` 使用当前生产视图与固定充电 fixture，把可再生画面写入 `QATests/Run/Snapshots/`；
+`snapshot` 使用当前生产视图与固定充电 fixture，把可再生画面写入 `QATests/Run/Snapshots/`：
+`charging-momentum-dark.png` 是总览页，`help-trend-dark.png` 是第 13 号问号面板（瞬时电池电流）
+的帮助抽屉。后者存在的理由是折线里「圆点、数值标签、X 轴刻度、竖向牵引线」必须互相对齐，
+而断言只能验刻度集合、验不了像素；harness 的 adapter fixture 因此按 20 秒间隔铺满十一分钟，
+保证默认 10 分钟档能画出接近满宽的桶数，两分钟的 fixture 永远暴露不出拥挤与错位。
 `snapshot-menubar` 用同一目录输出 `menubar-dark.png`。两个 harness 都是 `@main`，不能编进
 同一个二进制，所以必须是两个阶段；新增快照 harness 时照此加独立阶段，不要让 harness 文件
 留在仓库里却没有任何阶段编译它。

@@ -1966,18 +1966,29 @@ let oneHourAxisFixture = (0..<20).map {
     MetricHelpTrendPoint(timestamp: hoverBase.addingTimeInterval(Double($0) * 180), value: Double($0))
 }
 let oneHourAxisTicks = MetricHelpDrawer.trendXAxisTickDates(oneHourAxisFixture)
-expect(oneHourAxisTicks.count >= 10
-       && oneHourAxisTicks.first == oneHourAxisFixture.first?.timestamp
-       && oneHourAxisTicks.last == oneHourAxisFixture.last?.timestamp,
-       "1 小时横向滚动图按真实三分钟桶持续显示 X 轴时间，并保留首尾刻度")
+expect(oneHourAxisTicks == oneHourAxisFixture.map(\.timestamp),
+       "1 小时横向滚动图给每个真实三分钟桶都标一个 X 轴时间，顺序与桶一致")
 let dayAxisFixture = (0..<40).map {
     MetricHelpTrendPoint(timestamp: hoverBase.addingTimeInterval(Double($0) * 2_160), value: Double($0))
 }
 let dayAxisTicks = MetricHelpDrawer.trendXAxisTickDates(dayAxisFixture)
-expect(dayAxisTicks.count >= 20
-       && dayAxisTicks.first == dayAxisFixture.first?.timestamp
-       && dayAxisTicks.last == dayAxisFixture.last?.timestamp,
-       "24 小时横向滚动图按真实三十六分钟桶持续显示 X 轴时间，并保留首尾刻度")
+expect(dayAxisTicks == dayAxisFixture.map(\.timestamp),
+       "24 小时横向滚动图给每个真实三十六分钟桶都标一个 X 轴时间，顺序与桶一致")
+let tenMinuteAxisFixture = (0..<10).map {
+    MetricHelpTrendPoint(timestamp: hoverBase.addingTimeInterval(Double($0) * 60), value: Double($0))
+}
+expect(MetricHelpDrawer.trendXAxisTickDates(tenMinuteAxisFixture)
+        == tenMinuteAxisFixture.map(\.timestamp),
+       "默认 10 分钟档十个一分钟桶逐点标时间，用户可逐点对齐")
+// 事件时间轴不是等距网格：挤在一起的两个事件只能留一个标签，末尾事件必须保留。
+let crowdedEventFixture = [0.0, 12.0, 3_600.0, 7_200.0].map {
+    MetricHelpTrendPoint(timestamp: hoverBase.addingTimeInterval($0), value: 1)
+}
+let crowdedEventTicks = MetricHelpDrawer.trendXAxisTickDates(crowdedEventFixture)
+expect(crowdedEventTicks.count == 3
+       && crowdedEventTicks.first == crowdedEventFixture.first?.timestamp
+       && crowdedEventTicks.last == crowdedEventFixture.last?.timestamp,
+       "状态事件轴丢弃间距不足的刻度以免标签重叠，仍保留首尾时间")
 
 // 三档范围共用同一份 24 小时原始序列；默认档必须始终是 10 分钟。
 // 图表展示的是已封闭分桶，不是后台 10 秒轮询点。

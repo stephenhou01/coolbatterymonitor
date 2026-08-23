@@ -720,6 +720,17 @@ run_snapshot_phase() {
         SNAPSHOT_LANGUAGE="zh-Hans" SNAPSHOT_CHARGING_MOMENTUM="1" \
         "$EXECUTABLE" dark "$output"
     echo "  快照：$output"
+
+    # 帮助抽屉折线是唯一一处「点、数值标签、X 轴刻度和牵引线必须互相对齐」的图表，
+    # 而断言只能验刻度集合、验不了像素。固定再出一张问号面板快照供人工比对。
+    local help_output="$output_dir/help-trend-dark.png"
+    run_logged "snapshot" env \
+        HOME="$TEST_HOME" CFFIXED_USER_HOME="$TEST_HOME" \
+        BATTERYMONITOR_TEST_RESOURCE_ROOT="$TEST_RESOURCE_ROOT" \
+        BATTERYMONITOR_TEST_FIXTURE_ROOT="$TEST_FIXTURE_ROOT" \
+        SNAPSHOT_LANGUAGE="zh-Hans" SNAPSHOT_HEIGHT="760" \
+        "$EXECUTABLE" dark "$help_output" 13
+    echo "  快照：$help_output"
 }
 
 build_menubar_snapshot_phase() {

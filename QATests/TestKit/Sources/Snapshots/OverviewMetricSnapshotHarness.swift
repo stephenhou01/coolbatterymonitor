@@ -121,9 +121,16 @@ struct OverviewMetricSnapshotHarness {
         ]
         let adapterEnd = Date()
         let adapterInputPowers = [12.4, 13.1, 14.8, 16.2, 18.0, 17.4, 15.8, 16.2, 19.6, 18.1, 16.9, 16.2]
-        let adapterPoints = adapterInputPowers.enumerated().map { offset, inputPower in
-            RealtimeDataPoint(
-                timestamp: adapterEnd.addingTimeInterval(Double(-10 * (adapterInputPowers.count - offset))),
+        // 20-second spacing across roughly eleven minutes, so the default
+        // 10-minute range of every help trend fills all ten one-minute buckets.
+        // The earlier two-minute fixture could only ever render two or three
+        // buckets, which is why a crowded, misaligned x axis was invisible to
+        // visual QA.
+        let adapterSampleCount = 34
+        let adapterPoints = (0..<adapterSampleCount).map { offset -> RealtimeDataPoint in
+            let inputPower: Double = adapterInputPowers[offset % adapterInputPowers.count]
+            return RealtimeDataPoint(
+                timestamp: adapterEnd.addingTimeInterval(Double(-20 * (adapterSampleCount - offset))),
                 voltage: 12.4,
                 amperage: 1_100,
                 power: 8.4,
